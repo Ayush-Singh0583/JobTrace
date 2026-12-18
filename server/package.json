@@ -1,7 +1,7 @@
 {
-  "name": "placement-prep-tracker-server",
+  "name": "jobtrace-server",
   "version": "1.0.0",
-  "description": "Express + MongoDB API for the Placement Prep Tracker",
+  "description": "Express + MongoDB API for JobTrace",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
