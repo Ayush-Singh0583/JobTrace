@@ -35,18 +35,25 @@ export async function request(path, { method = 'GET', body } = {}) {
     return null;
   }
 
-  // Try to read the body as JSON. If it is not JSON, data stays null.
+  // Try to read the body as JSON. isJson tells us whether that worked.
   let data = null;
+  let isJson = true;
   try {
     data = await response.json();
   } catch {
-    data = null;
+    isJson = false;
   }
 
   if (!response.ok) {
     // Our server always sends { error: { message, details } }.
     const message = data?.error?.message || `Something went wrong (error ${response.status}).`;
     throw new ApiError(message, response.status, data?.error?.details || null);
+  }
+
+  // The status says "success" but the body is not JSON. That is not our API talking
+  // (for example a wrong VITE_API_URL that points at a web page). Do not pass it on as data.
+  if (!isJson) {
+    throw new ApiError('Unexpected response from the server', response.status);
   }
 
   return data;

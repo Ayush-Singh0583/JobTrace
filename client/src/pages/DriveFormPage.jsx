@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { createDrive, getDrive, updateDrive } from '../api/drives'
+import { createDrive, updateDrive } from '../api/drives'
+import useDrive from '../hooks/useDrive'
 import DriveForm from '../components/DriveForm'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
@@ -11,36 +11,9 @@ function DriveFormPage() {
   const navigate = useNavigate()
   const isEdit = Boolean(id)
 
-  const [drive, setDrive] = useState(null)
-  const [loading, setLoading] = useState(isEdit) // only edit mode has something to load
-  const [loadError, setLoadError] = useState('')
-  const [reloadCount, setReloadCount] = useState(0)
-
-  // In edit mode, fetch the drive so the form can start with its values.
-  useEffect(() => {
-    if (!isEdit) return
-
-    let ignore = false
-    getDrive(id)
-      .then((data) => {
-        if (!ignore) setDrive(data)
-      })
-      .catch((err) => {
-        if (!ignore) setLoadError(err.message)
-      })
-      .finally(() => {
-        if (!ignore) setLoading(false)
-      })
-    return () => {
-      ignore = true
-    }
-  }, [id, isEdit, reloadCount])
-
-  function retry() {
-    setLoading(true)
-    setLoadError('')
-    setReloadCount(reloadCount + 1)
-  }
+  // In edit mode this loads the drive so the form can start with its values.
+  // In add mode (no id) it loads nothing.
+  const { drive, loading, error, missing, retry } = useDrive(id)
 
   // The form calls this with the cleaned-up data. If it throws, the form shows the error.
   async function handleSubmit(data) {
@@ -55,8 +28,15 @@ function DriveFormPage() {
   let content
   if (loading) {
     content = <Loading message="Loading drive…" />
-  } else if (loadError) {
-    content = <ErrorMessage message={loadError} onRetry={retry} />
+  } else if (error) {
+    // A drive that does not exist cannot be fixed by retrying, so offer a way back instead.
+    content = (
+      <ErrorMessage
+        message={error}
+        onRetry={missing ? undefined : retry}
+        backTo={missing ? '/drives' : undefined}
+      />
+    )
   } else {
     content = (
       <DriveForm

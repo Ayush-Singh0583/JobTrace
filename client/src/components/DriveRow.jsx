@@ -1,17 +1,30 @@
 import { Link } from 'react-router-dom'
 import StageBadge from './StageBadge'
+import CapWarning from './CapWarning'
 import { formatDate } from '../utils/format'
 
-// One drive in the list. The page gives us the drive and a function to call when Delete is clicked.
-function DriveRow({ drive, onDelete }) {
+// One drive in the list. The page gives us the drive and functions to call on a click:
+//   onDelete(drive)       Delete was clicked
+//   onMarkApplied(drive)  "Mark as applied" was clicked
+//   isUpdating            true while that stage change is being saved
+function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
   return (
     <li className="drive-row">
       <div className="drive-main">
-        <h2 className="drive-company">{drive.company}</h2>
+        <h2 className="drive-company">
+          <Link to={`/drives/${drive._id}`}>{drive.company}</Link>
+        </h2>
         <p className="drive-role">{drive.role}</p>
       </div>
 
       <StageBadge stage={drive.stage} />
+
+      {/* isAboveCap comes from the server (the virtual field on the model). */}
+      {drive.isAboveCap && (
+        <div className="drive-cap">
+          <CapWarning />
+        </div>
+      )}
 
       <ul className="drive-meta">
         <li>Apply by {formatDate(drive.applyDeadline)}</li>
@@ -22,6 +35,17 @@ function DriveRow({ drive, onDelete }) {
       </ul>
 
       <div className="row-actions">
+        {/* Only drives still at "interested" can be marked as applied. */}
+        {drive.stage === 'interested' && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onMarkApplied(drive)}
+            disabled={isUpdating}
+          >
+            {isUpdating ? 'Updating…' : 'Mark as applied'}
+          </button>
+        )}
         <Link to={`/drives/${drive._id}/edit`} className="btn btn-secondary">
           Edit
         </Link>

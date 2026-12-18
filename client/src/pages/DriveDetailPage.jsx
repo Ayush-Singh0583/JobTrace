@@ -1,0 +1,161 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { updateStage } from '../api/drives'
+import { STAGES } from '../constants'
+import { capConfirmText, needsCapConfirm } from '../utils/cap'
+import { formatDate, formatStage } from '../utils/format'
+import useDrive from '../hooks/useDrive'
+import CapWarning from '../components/CapWarning'
+import ConfirmDialog from '../components/ConfirmDialog'
+import ErrorMessage from '../components/ErrorMessage'
+import Loading from '../components/Loading'
+import StageBadge from '../components/StageBadge'
+
+// Shows everything about one drive, and lets the user move it to another stage.
+function DriveDetailPage() {
+  const { id } = useParams()
+  const { drive, setDrive, loading, error, missing, retry } = useDrive(id)
+
+  const [confirmingApply, setConfirmingApply] = useState(false) // is the 8 LPA question open?
+  const [updating, setUpdating] = useState(false)
+  const [actionError, setActionError] = useState('')
+
+  // Saves the new stage and shows the updated drive.
+  async function changeStage(newStage) {
+    setUpdating(true)
+    setActionError('')
+    try {
+      const updated = await updateStage(id, newStage)
+      setDrive(updated)
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setUpdating(false)
+    }
+  }
+
+  // The stage dropdown changed. Ask first when moving an above-cap drive to "applied".
+  // If the user says no, nothing is saved and the dropdown still shows the saved stage,
+  // because its value always comes from drive.stage.
+  function handleStageSelect(event) {
+    const newStage = event.target.value
+    if (needsCapConfirm(drive.isAboveCap, drive.stage, newStage)) {
+      setConfirmingApply(true)
+    } else {
+      changeStage(newStage)
+    }
+  }
+
+  function handleConfirmApply() {
+    setConfirmingApply(false)
+    changeStage('applied')
+  }
+
+  if (loading) {
+    return <Loading message="Loading drive…" />
+  }
+
+  if (error) {
+    return (
+      <ErrorMessage
+        message={error}
+        onRetry={missing ? undefined : retry}
+        backTo={missing ? '/drives' : undefined}
+      />
+    )
+  }
+
+  const capText = capConfirmText(drive.company, drive.ctcLPA)
+
+  return (
+    <section>
+      <div className="page-header">
+        <div>
+          <h1>{drive.company}</h1>
+          <p className="drive-role">{drive.role}</p>
+        </div>
+        <Link to={`/drives/${drive._id}/edit`} className="btn btn-secondary">
+          Edit
+        </Link>
+      </div>
+
+      {drive.isAboveCap && <CapWarning />}
+      {actionError && <ErrorMessage message={actionError} />}
+
+      <dl className="detail-list">
+        <div>
+          <dt>Stage</dt>
+          <dd className="stage-control">
+            <StageBadge stage={drive.stage} />
+            <label htmlFor="stage-select" className="visually-hidden">
+              Move to stage
+            </label>
+            <select
+              id="stage-select"
+              value={drive.stage}
+              onChange={handleStageSelect}
+              disabled={updating}
+            >
+              {STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {formatStage(s)}
+                </option>
+              ))}
+            </select>
+          </dd>
+        </div>
+        <div>
+          <dt>Apply deadline</dt>
+          <dd>{formatDate(drive.applyDeadline)}</dd>
+        </div>
+        <div>
+          <dt>Test date</dt>
+          <dd>{drive.testDate ? formatDate(drive.testDate) : 'Not set'}</dd>
+        </div>
+        <div>
+          <dt>CTC</dt>
+          <dd>{drive.ctcLPA != null ? `${drive.ctcLPA} LPA` : 'Not announced'}</dd>
+        </div>
+        <div>
+          <dt>Stipend</dt>
+          <dd>{drive.stipendPerMonth != null ? `₹${drive.stipendPerMonth} / month` : 'Not announced'}</dd>
+        </div>
+        <div>
+          <dt>Coding test</dt>
+          <dd>{drive.hasCodingTest ? 'Yes' : 'No'}</dd>
+        </div>
+        <div>
+          <dt>Link</dt>
+          <dd>
+            {drive.link ? (
+              <a href={drive.link} target="_blank" rel="noopener noreferrer">
+                {drive.link}
+              </a>
+            ) : (
+              'No link'
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>Notes</dt>
+          <dd className="detail-notes">{drive.notes || 'No notes'}</dd>
+        </div>
+      </dl>
+
+      <Link to="/drives" className="back-link">
+        ← Back to drives
+      </Link>
+
+      <ConfirmDialog
+        open={confirmingApply}
+        title={capText.title}
+        message={capText.message}
+        confirmLabel={capText.confirmLabel}
+        onConfirm={handleConfirmApply}
+        onCancel={() => setConfirmingApply(false)}
+      />
+    </section>
+  )
+}
+
+export default DriveDetailPage

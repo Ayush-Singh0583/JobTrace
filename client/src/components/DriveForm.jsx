@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CapWarning from './CapWarning'
+import ConfirmDialog from './ConfirmDialog'
 import ErrorMessage from './ErrorMessage'
 import { STAGES } from '../constants'
+import { capConfirmText, isAtOrAboveCap, needsCapConfirm } from '../utils/cap'
 import { formatStage, toDateInputValue } from '../utils/format'
 
 // What an empty form looks like. Inputs always hold text, so numbers start as ''.
@@ -19,6 +22,7 @@ const EMPTY_VALUES = {
 }
 
 // Turns a drive from the API into form values (used when editing).
+// Every value must be text (or true/false for the checkbox), because that is what inputs hold.
 // "?? ''" means: if the value is missing (null or undefined), use an empty string.
 function toFormValues(drive) {
   if (!drive) {
@@ -27,8 +31,8 @@ function toFormValues(drive) {
   return {
     company: drive.company,
     role: drive.role,
-    ctcLPA: drive.ctcLPA ?? '',
-    stipendPerMonth: drive.stipendPerMonth ?? '',
+    ctcLPA: drive.ctcLPA != null ? String(drive.ctcLPA) : '',
+    stipendPerMonth: drive.stipendPerMonth != null ? String(drive.stipendPerMonth) : '',
     applyDeadline: toDateInputValue(drive.applyDeadline),
     testDate: toDateInputValue(drive.testDate),
     stage: drive.stage,
@@ -47,6 +51,19 @@ function checkName(label, value) {
   return ''
 }
 
+// Checks an optional number typed as text. Returns an error message, or '' when fine.
+// The number fields are plain text inputs on purpose. A browser "number" input hides
+// bad text like "1e" (it reports an empty value), so the form would silently save nothing.
+// With a text input we always see exactly what the user typed.
+// The pattern allows: 8, 7.5, -1 (an optional minus, digits, optionally a dot and digits).
+function checkOptionalNumber(label, value) {
+  const text = value.trim()
+  if (text === '') return '' // optional, so empty is fine
+  if (!/^-?\d+(\.\d+)?$/.test(text)) return `${label} must be a number, like 8 or 7.5`
+  if (Number(text) < 0) return `${label} cannot be negative`
+  return ''
+}
+
 // Checks every field with the same rules as the server (see models/Drive.js).
 // Returns an object like { company: "Company is required" }. Empty object = no problems.
 function validate(values) {
@@ -58,18 +75,12 @@ function validate(values) {
   const roleError = checkName('Role', values.role)
   if (roleError) errors.role = roleError
 
-  if (values.ctcLPA !== '') {
-    const ctc = Number(values.ctcLPA)
-    if (Number.isNaN(ctc)) errors.ctcLPA = 'CTC must be a number'
-    else if (ctc < 0) errors.ctcLPA = 'CTC cannot be negative'
-    else if (ctc > 100) errors.ctcLPA = 'CTC cannot be more than 100 LPA'
-  }
+  const ctcError = checkOptionalNumber('CTC', values.ctcLPA)
+  if (ctcError) errors.ctcLPA = ctcError
+  else if (Number(values.ctcLPA) > 100) errors.ctcLPA = 'CTC cannot be more than 100 LPA'
 
-  if (values.stipendPerMonth !== '') {
-    const stipend = Number(values.stipendPerMonth)
-    if (Number.isNaN(stipend)) errors.stipendPerMonth = 'Stipend must be a number'
-    else if (stipend < 0) errors.stipendPerMonth = 'Stipend cannot be negative'
-  }
+  const stipendError = checkOptionalNumber('Stipend', values.stipendPerMonth)
+  if (stipendError) errors.stipendPerMonth = stipendError
 
   if (!values.applyDeadline) {
     errors.applyDeadline = 'Apply deadline is required'
@@ -92,8 +103,8 @@ function toPayload(values) {
   return {
     company: values.company.trim(),
     role: values.role.trim(),
-    ctcLPA: values.ctcLPA === '' ? null : Number(values.ctcLPA),
-    stipendPerMonth: values.stipendPerMonth === '' ? null : Number(values.stipendPerMonth),
+    ctcLPA: values.ctcLPA.trim() === '' ? null : Number(values.ctcLPA),
+    stipendPerMonth: values.stipendPerMonth.trim() === '' ? null : Number(values.stipendPerMonth),
     applyDeadline: values.applyDeadline,
     testDate: values.testDate || null,
     stage: values.stage,
@@ -129,8 +140,9 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState('')
+  const [confirmingApply, setConfirmingApply] = useState(false) // is the 8 LPA question open?
   // A ref changes instantly, while state only changes after React re-renders.
-  // So two clicks in the same moment cannot both get past the check in handleSubmit.
+  // So two clicks in the same moment cannot both get past the check in save().
   const isSubmittingRef = useRef(false)
 
   // Runs on every keystroke. e.target is the input that changed.
@@ -144,9 +156,9 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
     }
   }
 
+  // The Save button was clicked: check the fields, ask the 8 LPA question if needed, then save.
   async function handleSubmit(event) {
     event.preventDefault() // stop the browser from reloading the page
-    if (isSubmittingRef.current) return // a second click while saving does nothing
 
     const foundErrors = validate(values)
     if (Object.keys(foundErrors).length > 0) {
@@ -155,6 +167,20 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
       return
     }
 
+    // Saving a drive at 8 LPA or more as "applied" needs a yes from the user first.
+    // drive?.stage is the stage already saved (undefined when adding a new drive).
+    if (needsCapConfirm(isAtOrAboveCap(values.ctcLPA), drive?.stage, values.stage)) {
+      setConfirmingApply(true)
+      return
+    }
+
+    await save()
+  }
+
+  // Sends the data to the page's onSubmit. Called straight from handleSubmit,
+  // or from the dialog's "Move to Applied" button.
+  async function save() {
+    if (isSubmittingRef.current) return // a second click while saving does nothing
     isSubmittingRef.current = true
     setSaving(true) // this one only disables the button and changes its text
     setSubmitError('')
@@ -174,6 +200,11 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
     }
   }
 
+  function handleConfirmApply() {
+    setConfirmingApply(false)
+    save()
+  }
+
   // Props shared by every input: its name, current value, and change handler.
   // aria-invalid / aria-describedby tell screen readers about the error under the field.
   function inputProps(name) {
@@ -186,6 +217,8 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
       'aria-describedby': errors[name] ? `${name}-error` : undefined,
     }
   }
+
+  const capText = capConfirmText(values.company.trim() || 'This drive', values.ctcLPA.trim())
 
   return (
     // noValidate turns off the browser's own pop-up errors, so only ours show.
@@ -202,7 +235,9 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
         </FormField>
 
         <FormField name="ctcLPA" label="CTC (LPA)" error={errors.ctcLPA} hint="Optional. 0 to 100.">
-          <input type="number" step="any" {...inputProps('ctcLPA')} />
+          <input type="text" inputMode="decimal" {...inputProps('ctcLPA')} />
+          {/* Warn as soon as the typed CTC reaches the cap. */}
+          {isAtOrAboveCap(values.ctcLPA) && <CapWarning />}
         </FormField>
 
         <FormField
@@ -211,7 +246,7 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
           error={errors.stipendPerMonth}
           hint="Optional."
         >
-          <input type="number" step="any" {...inputProps('stipendPerMonth')} />
+          <input type="text" inputMode="decimal" {...inputProps('stipendPerMonth')} />
         </FormField>
 
         <FormField name="applyDeadline" label="Apply deadline" error={errors.applyDeadline}>
@@ -266,6 +301,15 @@ function DriveForm({ drive, onSubmit, submitLabel }) {
           Cancel
         </Link>
       </div>
+
+      <ConfirmDialog
+        open={confirmingApply}
+        title={capText.title}
+        message={capText.message}
+        confirmLabel={capText.confirmLabel}
+        onConfirm={handleConfirmApply}
+        onCancel={() => setConfirmingApply(false)}
+      />
     </form>
   )
 }
