@@ -29,6 +29,27 @@ function countSolved(problems) {
   return counts;
 }
 
+// Counts EVERY problem (solved, attempted and todo) in total, per level and per topic.
+// The practice overview sets this against the solved counts to show what is left.
+// Result: { total: 80, byLevel: { easy: 18, medium: 48, hard: 14 }, byTopic: { arrays: 13, ... } }
+function countAll(problems) {
+  const byLevel = {};
+  for (const level of LEVELS) {
+    byLevel[level] = 0;
+  }
+  const byTopic = {};
+  for (const topic of TOPICS) {
+    byTopic[topic] = 0;
+  }
+
+  for (const problem of problems) {
+    if (problem.level in byLevel) byLevel[problem.level] += 1;
+    if (problem.topic in byTopic) byTopic[problem.topic] += 1;
+  }
+
+  return { total: problems.length, byLevel, byTopic };
+}
+
 // The topics the student should practise next: the n weakest, weakest first.
 //   score of a topic = easy solved x1 + medium solved x2 + hard solved x3
 // A topic with nothing solved has score 0, so it sorts to the front. After those come
@@ -61,4 +82,4 @@ function daysUntil(date) {
   return Math.round((targetUtc - todayUtc) / DAY);
 }
 
-module.exports = { countSolved, weakestTopics, daysUntil };
+module.exports = { countSolved, countAll, weakestTopics, daysUntil };

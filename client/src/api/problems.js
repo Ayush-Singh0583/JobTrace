@@ -2,17 +2,18 @@ import { request } from './client';
 
 // API calls for the DSA practice log. Same idea as api/drives.js.
 
-// filters is optional: getProblems({ topic: 'graphs', level: 'hard' }).
+// filters is optional: getProblems({ topic: 'graphs', level: 'hard', status: 'todo' }).
 // Empty values are left out, so getProblems({ topic: '', level: '' }) asks for everything.
 export function getProblems(filters = {}) {
   const params = new URLSearchParams();
   if (filters.topic) params.set('topic', filters.topic);
   if (filters.level) params.set('level', filters.level);
+  if (filters.status) params.set('status', filters.status);
   const query = params.toString(); // "topic=graphs&level=hard", already safe to put in a URL
   return request(`/problems${query ? `?${query}` : ''}`);
 }
 
-// { totalSolved, byLevel, byTopic, weakestTopics }
+// { totalSolved, byLevel, byTopic, weakestTopics, all: { total, byLevel, byTopic } }
 export function getProblemStats() {
   return request('/problems/stats');
 }
@@ -23,6 +24,16 @@ export function createProblem(data) {
 
 export function updateProblem(id, data) {
   return request(`/problems/${id}`, { method: 'PUT', body: data });
+}
+
+// The Done checkbox: status is 'solved' or 'todo'. The server sets or removes the date.
+export function setProblemStatus(id, status) {
+  return request(`/problems/${id}/status`, { method: 'PATCH', body: { status } });
+}
+
+// rows = what sheetToProblems() made from the CSV. Answers { added, skipped, errors: [{ row, message }] }.
+export function importProblems(rows) {
+  return request('/problems/import', { method: 'POST', body: { rows } });
 }
 
 export function deleteProblem(id) {

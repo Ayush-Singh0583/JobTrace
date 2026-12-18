@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { TOPICS, LEVELS, PROBLEM_STATUSES } = require('../config/constants');
+const { todayPlainDate } = require('../utils/plainDate');
 
 // True when the date is today or earlier. "Today" ends at 23:59:59 in the server's local time,
 // so a student can log a problem on the day they solved it, whatever the time.
@@ -7,6 +8,16 @@ function isNotInFuture(date) {
   const endOfToday = new Date();
   endOfToday.setHours(23, 59, 59, 999);
   return date <= endOfToday;
+}
+
+// A "todo" problem has not been done yet, so it has no date. Every other status needs one.
+function needsDate() {
+  return this.status !== 'todo';
+}
+
+// A new problem gets today's date, unless it is a "todo" (then it gets none).
+function defaultDate() {
+  return this.status === 'todo' ? undefined : todayPlainDate();
 }
 
 // One DSA problem the student practised. The text in [brackets] is the message the user sees
@@ -44,18 +55,42 @@ const problemSchema = new mongoose.Schema(
       },
       default: 'solved',
     },
-    // Date.now (without brackets) is a function: Mongoose calls it for every new problem.
-    // With Date.now() every problem would get the time the server started.
-    // required + default: leaving it out gives today's date, but sending null is an error.
+    // The day it was solved (or attempted). A "todo" problem has no date yet, so the date is
+    // required for every other status. These two are functions because Mongoose calls them
+    // for each problem; "this" is the problem being saved. (With Date.now() in the default,
+    // every problem would get the time the server started.) Leaving the date out gives today's
+    // date, but sending null is an error.
     solvedOn: {
       type: Date,
-      required: [true, 'Solved date is required'],
-      default: Date.now,
+      required: [needsDate, 'Solved date is required'],
+      default: defaultDate,
       cast: 'Solved date must be a valid date',
       validate: {
         validator: isNotInFuture,
         message: 'Solved date cannot be in the future',
       },
+    },
+    // The problem's number in the student's sheet (the "#" column). Optional.
+    number: {
+      type: Number,
+      cast: 'Number must be a number',
+      min: [1, 'Number must be at least 1'],
+      validate: {
+        validator: (value) => value == null || Number.isInteger(value),
+        message: 'Number must be a whole number',
+      },
+    },
+    // Companies that asked this problem, as free text. Optional.
+    companies: {
+      type: String,
+      trim: true,
+      maxlength: [300, 'Companies must be at most 300 characters'],
+    },
+    // Free text for the student's own remarks. Optional.
+    notes: {
+      type: String,
+      trim: true,
+      maxlength: [500, 'Notes must be at most 500 characters'],
     },
     minutesTaken: {
       type: Number,

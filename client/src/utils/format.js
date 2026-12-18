@@ -53,8 +53,23 @@ export function formatLevel(level) {
 }
 
 // Topic ids are made for code ("two-pointers"). This turns them into words for people.
-// Two of them need a hand-written label, because capitalising alone would look wrong.
-const TOPIC_LABELS = { dp: 'DP', 'stack-queue': 'Stack / queue' };
+// Some need a hand-written label, because capitalising alone would look wrong.
+const TOPIC_LABELS = {
+  dp: 'DP',
+  'stack-queue': 'Stack / queue',
+  '2d-arrays': '2D arrays',
+  'searching-sorting': 'Searching & sorting',
+};
+
+// "todo" -> "To do". The other statuses are one word, so capitalising is enough.
+export function formatStatus(status) {
+  return status === 'todo' ? 'To do' : capitalize(status);
+}
+
+// solved out of total as a whole percent: (18, 80) -> 23. Nothing to do yet (total 0) -> 0.
+export function percentDone(solved, total) {
+  return total === 0 ? 0 : Math.round((solved / total) * 100);
+}
 
 export function formatTopic(topic) {
   return TOPIC_LABELS[topic] || capitalize(topic.replace(/-/g, ' ')) // "two-pointers" -> "Two pointers"

@@ -23,12 +23,30 @@ const TOPICS = [
   'dp',
   'greedy',
   'heap',
+  // Added with the CSV import. They go at the end so the tie order of the older topics stays the same.
+  '2d-arrays',
+  'searching-sorting',
+  'backtracking',
+  'binary-search-trees',
+  'tries',
+  'bit-manipulation',
 ];
 
 // How hard a problem is. Also the order used when we list counts (easy, medium, hard).
 const LEVELS = ['easy', 'medium', 'hard'];
 
-// "attempted" = I tried it but did not solve it. Only "solved" problems count towards the stats.
-const PROBLEM_STATUSES = ['solved', 'attempted'];
+// "attempted" = I tried it but did not solve it. "todo" = on my list, not started.
+// Only "solved" problems count towards the stats.
+const PROBLEM_STATUSES = ['solved', 'attempted', 'todo'];
 
-module.exports = { PLACEMENT_CAP_LPA, STAGES, TOPICS, LEVELS, PROBLEM_STATUSES };
+// The most rows one CSV import may send in a single request.
+const MAX_IMPORT_ROWS = 500;
+
+module.exports = {
+  PLACEMENT_CAP_LPA,
+  STAGES,
+  TOPICS,
+  LEVELS,
+  PROBLEM_STATUSES,
+  MAX_IMPORT_ROWS,
+};

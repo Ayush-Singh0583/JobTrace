@@ -13,8 +13,9 @@ const app = express();
 // Allow the React app to call this API from the browser.
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 
-// Read JSON request bodies into req.body.
-app.use(express.json());
+// Read JSON request bodies into req.body. The limit is raised from the default 100 kb because
+// one CSV import can send up to 500 rows.
+app.use(express.json({ limit: '1mb' }));
 
 // Health check: tells us the server is up and whether the database is connected.
 // readyState 1 means "connected" in Mongoose.

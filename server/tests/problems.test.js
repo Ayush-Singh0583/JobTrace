@@ -299,3 +299,145 @@ describe('Problems API: stats', () => {
     expect(res.body.byLevel).toEqual({ easy: 2, medium: 1, hard: 1 });
   });
 });
+
+describe('Problems API: todo, the new fields and the status route', () => {
+  test('17. a todo problem needs no date and gets none; a solved one gets today', async () => {
+    const todo = await createProblem({ title: 'Course Schedule', status: 'todo' });
+    expect(todo.status).toBe('todo');
+    expect(todo.solvedOn).toBeUndefined();
+
+    const solved = await createProblem({ title: 'Valid Anagram' });
+    expect(solved.solvedOn.slice(0, 10)).toBe(localDate(0));
+  });
+
+  test('18. number, companies and notes are saved, and their rules are checked', async () => {
+    const saved = await createProblem({ number: 7, companies: 'Amazon, Google', notes: 'use a heap' });
+    expect(saved).toMatchObject({ number: 7, companies: 'Amazon, Google', notes: 'use a heap' });
+
+    const bad = await request(app)
+      .post('/api/problems')
+      .send(problemBody({ title: 'Too much', number: 0, companies: 'c'.repeat(301), notes: 'n'.repeat(501) }));
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.error.details).sort()).toEqual(['companies', 'notes', 'number']);
+
+    const fraction = await request(app).post('/api/problems').send(problemBody({ title: 'Half', number: 1.5 }));
+    expect(fraction.body.error.details.number).toBe('Number must be a whole number');
+  });
+
+  test('19. the status filter works, and a bad status returns 400', async () => {
+    await createProblem({ title: 'Done one' });
+    await createProblem({ title: 'Todo one', status: 'todo' });
+    await createProblem({ title: 'Tried one', status: 'attempted' });
+
+    const todo = await request(app).get('/api/problems?status=todo');
+    expect(todo.body.map((p) => p.title)).toEqual(['Todo one']);
+
+    const solved = await request(app).get('/api/problems?status=solved');
+    expect(solved.body.map((p) => p.title)).toEqual(['Done one']);
+
+    const bad = await request(app).get('/api/problems?status=maybe');
+    expect(bad.status).toBe(400);
+  });
+
+  test('20. in the list, problems without a date come last', async () => {
+    await createProblem({ title: 'Todo one', status: 'todo' });
+    await createProblem({ title: 'Done one' });
+    const res = await request(app).get('/api/problems');
+    expect(res.body.map((p) => p.title)).toEqual(['Done one', 'Todo one']);
+  });
+
+  test('20b. problems with the same date (or none) are listed by their number, lowest first', async () => {
+    await createProblem({ title: 'Third', status: 'todo', number: 3 });
+    await createProblem({ title: 'First', status: 'todo', number: 1 });
+    await createProblem({ title: 'Second', status: 'todo', number: 2 });
+    const res = await request(app).get('/api/problems');
+    expect(res.body.map((p) => p.title)).toEqual(['First', 'Second', 'Third']);
+  });
+
+  test('21. PATCH status solved sets today as the date; todo removes the date again', async () => {
+    const todo = await createProblem({ title: 'Course Schedule', status: 'todo' });
+
+    const solved = await request(app).patch(`/api/problems/${todo._id}/status`).send({ status: 'solved' });
+    expect(solved.status).toBe(200);
+    expect(solved.body.status).toBe('solved');
+    expect(solved.body.solvedOn.slice(0, 10)).toBe(localDate(0));
+
+    const back = await request(app).patch(`/api/problems/${todo._id}/status`).send({ status: 'todo' });
+    expect(back.body.status).toBe('todo');
+    expect(back.body.solvedOn).toBeUndefined();
+    const inDb = await Problem.findById(todo._id);
+    expect(inDb.solvedOn).toBeUndefined();
+  });
+
+  test('22. PATCH solved on a problem that is already solved keeps its date', async () => {
+    const old = await createProblem({ title: 'Old one', solvedOn: localDate(-10) });
+    const res = await request(app).patch(`/api/problems/${old._id}/status`).send({ status: 'solved' });
+    expect(res.body.solvedOn.slice(0, 10)).toBe(localDate(-10));
+  });
+
+  test('23. PATCH status rejects other statuses, a bad id and an unknown id', async () => {
+    const problem = await createProblem();
+    for (const body of [{ status: 'attempted' }, { status: 'nope' }, {}]) {
+      const res = await request(app).patch(`/api/problems/${problem._id}/status`).send(body);
+      expect(res.status).toBe(400);
+    }
+    const badId = await request(app).patch('/api/problems/abc/status').send({ status: 'solved' });
+    expect(badId.status).toBe(400);
+    const unknown = await request(app)
+      .patch(`/api/problems/${new mongoose.Types.ObjectId()}/status`)
+      .send({ status: 'solved' });
+    expect(unknown.status).toBe(404);
+  });
+
+  test('24. PUT moving a todo to solved without a date gives it today; to todo removes the date', async () => {
+    const todo = await createProblem({ title: 'Course Schedule', status: 'todo' });
+    const solved = await request(app).put(`/api/problems/${todo._id}`).send({ status: 'solved' });
+    expect(solved.status).toBe(200);
+    expect(solved.body.solvedOn.slice(0, 10)).toBe(localDate(0));
+
+    const back = await request(app).put(`/api/problems/${todo._id}`).send({ status: 'todo' });
+    expect(back.body.solvedOn).toBeUndefined();
+  });
+
+  test('25. PUT with solvedOn null on a solved problem is still an error', async () => {
+    const problem = await createProblem();
+    const res = await request(app).put(`/api/problems/${problem._id}`).send({ solvedOn: null });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.solvedOn).toBe('Solved date is required');
+  });
+});
+
+describe('Problems API: stats with todo problems', () => {
+  test('26. solved counts ignore todo, and "all" counts every status', async () => {
+    await createProblem({ title: 'Solved easy array', topic: 'arrays', level: 'easy' });
+    await createProblem({ title: 'Solved hard dp', topic: 'dp', level: 'hard' });
+    await createProblem({ title: 'Todo medium array', topic: 'arrays', level: 'medium', status: 'todo' });
+    await createProblem({ title: 'Todo easy tries', topic: 'tries', level: 'easy', status: 'todo' });
+    await createProblem({ title: 'Tried graph', topic: 'graphs', level: 'hard', status: 'attempted' });
+
+    const res = await request(app).get('/api/problems/stats');
+    expect(res.status).toBe(200);
+    expect(res.body.totalSolved).toBe(2);
+    expect(res.body.byLevel).toEqual({ easy: 1, medium: 0, hard: 1 });
+    expect(res.body.byTopic.arrays).toEqual({ easy: 1, medium: 0, hard: 0, total: 1 });
+    expect(res.body.byTopic.tries.total).toBe(0);
+
+    expect(res.body.all.total).toBe(5);
+    expect(res.body.all.byLevel).toEqual({ easy: 2, medium: 1, hard: 2 });
+    expect(res.body.all.byTopic.arrays).toBe(2);
+    expect(res.body.all.byTopic.tries).toBe(1);
+    expect(res.body.all.byTopic.graphs).toBe(1);
+    expect(res.body.all.byTopic.greedy).toBe(0);
+  });
+
+  test('27. every topic, including the new ones, is in the stats; todo problems do not change the weakest topics', async () => {
+    const empty = await request(app).get('/api/problems/stats');
+    expect(Object.keys(empty.body.byTopic)).toEqual(TOPICS);
+    expect(Object.keys(empty.body.all.byTopic)).toEqual(TOPICS);
+    expect(TOPICS).toEqual(expect.arrayContaining(['2d-arrays', 'searching-sorting', 'backtracking', 'binary-search-trees', 'tries', 'bit-manipulation']));
+
+    await createProblem({ title: 'Todo array', topic: 'arrays', status: 'todo' });
+    const withTodo = await request(app).get('/api/problems/stats');
+    expect(withTodo.body.weakestTopics).toEqual(empty.body.weakestTopics);
+  });
+});

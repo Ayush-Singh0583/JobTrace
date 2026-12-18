@@ -24,6 +24,14 @@ export const TOPICS = [
   'dp',
   'greedy',
   'heap',
+  '2d-arrays',
+  'searching-sorting',
+  'backtracking',
+  'binary-search-trees',
+  'tries',
+  'bit-manipulation',
 ];
 export const LEVELS = ['easy', 'medium', 'hard'];
-export const PROBLEM_STATUSES = ['solved', 'attempted'];
+export const PROBLEM_STATUSES = ['solved', 'attempted', 'todo'];
+// The most rows the server accepts in one CSV import.
+export const MAX_IMPORT_ROWS = 500;

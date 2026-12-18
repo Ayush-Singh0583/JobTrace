@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getProblems, getProblemStats } from '../api/problems'
+import { LEVELS, TOPICS } from '../constants'
+import { formatLevel, formatTopic, percentDone } from '../utils/format'
 import EmptyState from '../components/EmptyState'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
 import ProblemRow from '../components/ProblemRow'
-import TopicStats from '../components/TopicStats'
+import ProgressTable from '../components/ProgressTable'
 import WeakestTopics from '../components/WeakestTopics'
 
 const RECENT_COUNT = 5 // how many problems the "Recent problems" list shows
@@ -16,7 +18,7 @@ const RECENT_COUNT = 5 // how many problems the "Recent problems" list shows
 function PracticePage() {
   const [stats, setStats] = useState(null) // { totalSolved, byLevel, byTopic, weakestTopics }
   const [recent, setRecent] = useState([]) // the newest few problems
-  const [problemCount, setProblemCount] = useState(0) // every problem, solved or attempted
+  const [problemCount, setProblemCount] = useState(0) // every problem, whatever its status
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadCount, setReloadCount] = useState(0)
@@ -30,8 +32,9 @@ function PracticePage() {
       .then(([statsData, problems]) => {
         if (!ignore) {
           setStats(statsData)
-          // The server sends newest first, so the first few are the most recent.
-          setRecent(problems.slice(0, RECENT_COUNT))
+          // The server sends newest first. A problem still on the to-do list has no date, so it
+          // is not "recent": leave those out.
+          setRecent(problems.filter((problem) => problem.status !== 'todo').slice(0, RECENT_COUNT))
           setProblemCount(problems.length)
         }
       })
@@ -67,34 +70,54 @@ function PracticePage() {
       </EmptyState>
     )
   } else {
+    // Everything below is worked out from the stats: solved counts, and "all" (every status).
+    const total = stats.all.total
+    const solved = stats.totalSolved
+    const levelRows = LEVELS.map((level) => ({
+      key: level,
+      label: formatLevel(level),
+      solved: stats.byLevel[level],
+      total: stats.all.byLevel[level],
+    }))
+    const topicRows = TOPICS.map((topic) => ({
+      key: topic,
+      label: formatTopic(topic),
+      solved: stats.byTopic[topic].total,
+      total: stats.all.byTopic[topic],
+    }))
+
     content = (
       <>
         <section className="dashboard-section">
-          <h2>Solved</h2>
+          <h2>Progress</h2>
           <ul className="practice-tiles">
             <li className="practice-tile">
-              <span className="stage-count">{stats.totalSolved}</span>
-              <span className="practice-tile-label">Total solved</span>
+              <span className="stage-count">{solved}</span>
+              <span className="practice-tile-label">Solved</span>
             </li>
             <li className="practice-tile">
-              <span className="stage-count">{stats.byLevel.easy}</span>
-              <span className="practice-tile-label">Easy</span>
+              <span className="stage-count">{total - solved}</span>
+              <span className="practice-tile-label">Remaining</span>
             </li>
             <li className="practice-tile">
-              <span className="stage-count">{stats.byLevel.medium}</span>
-              <span className="practice-tile-label">Medium</span>
+              <span className="stage-count">{percentDone(solved, total)}%</span>
+              <span className="practice-tile-label">Complete</span>
             </li>
-            <li className="practice-tile">
-              <span className="stage-count">{stats.byLevel.hard}</span>
-              <span className="practice-tile-label">Hard</span>
-            </li>
+            {levelRows.map((row) => (
+              <li className="practice-tile" key={row.key}>
+                <span className="stage-count">
+                  {row.solved} / {row.total}
+                </span>
+                <span className="practice-tile-label">{row.label}</span>
+              </li>
+            ))}
           </ul>
         </section>
 
         <section className="dashboard-section">
           <h2>Weakest topics</h2>
           <div className="card">
-            {stats.totalSolved === 0 && (
+            {solved === 0 && (
               <p className="card-note">You have not solved a problem yet. A good place to start:</p>
             )}
             <WeakestTopics topics={stats.weakestTopics} />
@@ -102,21 +125,37 @@ function PracticePage() {
         </section>
 
         <section className="dashboard-section">
-          <h2>Solved by topic</h2>
-          <TopicStats stats={stats} />
+          <h2>By difficulty</h2>
+          <ProgressTable
+            heading="Difficulty"
+            caption="Solved and remaining problems per difficulty"
+            rows={[...levelRows, { key: 'all', label: 'Total', solved, total, isTotal: true }]}
+          />
         </section>
 
         <section className="dashboard-section">
-          <h2>Recent problems</h2>
-          <ul className="problem-list">
-            {recent.map((problem) => (
-              <ProblemRow key={problem._id} problem={problem} />
-            ))}
-          </ul>
-          <Link to="/practice/problems" className="back-link">
-            See all problems →
-          </Link>
+          <h2>By topic</h2>
+          <ProgressTable
+            heading="Topic"
+            caption="Solved and remaining problems per topic"
+            rows={topicRows}
+            showBar
+          />
         </section>
+
+        {recent.length > 0 && (
+          <section className="dashboard-section">
+            <h2>Recent problems</h2>
+            <ul className="problem-list">
+              {recent.map((problem) => (
+                <ProblemRow key={problem._id} problem={problem} />
+              ))}
+            </ul>
+            <Link to="/practice/problems" className="back-link">
+              See all problems →
+            </Link>
+          </section>
+        )}
       </>
     )
   }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createProblem, updateProblem } from '../api/problems'
+import ImportPanel from '../components/ImportPanel'
 import ProblemForm from '../components/ProblemForm'
 import ProblemList from '../components/ProblemList'
 
@@ -8,6 +9,7 @@ import ProblemList from '../components/ProblemList'
 // (The counts and weakest topics live on the practice overview, /practice.)
 function ProblemsPage() {
   const [editing, setEditing] = useState(null) // the problem being edited, or null
+  const [showImport, setShowImport] = useState(false) // the Import CSV panel
   // The list loads its own data. When something is added or edited here, we add 1 to this
   // number; the list watches it and loads again.
   const [refreshKey, setRefreshKey] = useState(0)
@@ -44,7 +46,18 @@ function ProblemsPage() {
     <section>
       <div className="page-header">
         <h1>Problems</h1>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setShowImport(!showImport)}
+          aria-expanded={showImport}
+        >
+          Import CSV
+        </button>
       </div>
+
+      {/* After an import that added problems, the list loads again. */}
+      {showImport && <ImportPanel onImported={refresh} onClose={() => setShowImport(false)} />}
 
       <section className="dashboard-section">
         <h2>{editing ? 'Edit problem' : 'Log a problem'}</h2>

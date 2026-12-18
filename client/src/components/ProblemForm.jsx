@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ErrorMessage from './ErrorMessage'
 import { LEVELS, PROBLEM_STATUSES, TOPICS } from '../constants'
-import { capitalize, formatLevel, formatTopic, todayInputValue, toDateInputValue } from '../utils/format'
+import { formatLevel, formatStatus, formatTopic, todayInputValue, toDateInputValue } from '../utils/format'
 
 // What an empty form looks like. It is a function so "today" is worked out fresh each time.
 function emptyValues() {
@@ -12,6 +12,9 @@ function emptyValues() {
     level: '',
     status: 'solved',
     solvedOn: todayInputValue(),
+    number: '',
+    companies: '',
+    notes: '',
     minutesTaken: '',
   }
 }
@@ -27,7 +30,10 @@ function toFormValues(problem) {
     topic: problem.topic,
     level: problem.level,
     status: problem.status,
-    solvedOn: toDateInputValue(problem.solvedOn),
+    solvedOn: toDateInputValue(problem.solvedOn), // a todo has no date: ''
+    number: problem.number != null ? String(problem.number) : '',
+    companies: problem.companies ?? '',
+    notes: problem.notes ?? '',
     minutesTaken: problem.minutesTaken != null ? String(problem.minutesTaken) : '',
   }
 }
@@ -50,9 +56,20 @@ function validate(values) {
   if (!values.topic) errors.topic = 'Topic is required'
   if (!values.level) errors.level = 'Level is required'
 
+  // A problem on the to-do list has no date. Every other status needs one.
   // Dates here are "2026-12-20" text, so comparing them as text compares them as dates.
-  if (!values.solvedOn) errors.solvedOn = 'Solved date is required'
-  else if (values.solvedOn > todayInputValue()) errors.solvedOn = 'Solved date cannot be in the future'
+  if (values.status !== 'todo') {
+    if (!values.solvedOn) errors.solvedOn = 'Solved date is required'
+    else if (values.solvedOn > todayInputValue()) errors.solvedOn = 'Solved date cannot be in the future'
+  }
+
+  const number = values.number.trim()
+  if (number !== '' && (!/^\d+$/.test(number) || Number(number) < 1)) {
+    errors.number = 'Number must be a whole number, 1 or more'
+  }
+
+  if (values.companies.trim().length > 300) errors.companies = 'Companies must be at most 300 characters'
+  if (values.notes.trim().length > 500) errors.notes = 'Remarks must be at most 500 characters'
 
   // A text input, so we see exactly what was typed (a number input hides things like "1e").
   const minutes = values.minutesTaken.trim()
@@ -68,15 +85,22 @@ function validate(values) {
 
 // Turns form values (all text) into the data the API expects.
 function toPayload(values) {
-  return {
+  const payload = {
     title: values.title.trim(),
     link: values.link.trim(),
     topic: values.topic,
     level: values.level,
     status: values.status,
-    solvedOn: values.solvedOn,
+    number: values.number.trim() === '' ? null : Number(values.number),
+    companies: values.companies.trim(),
+    notes: values.notes.trim(),
     minutesTaken: values.minutesTaken.trim() === '' ? null : Number(values.minutesTaken),
   }
+  // A todo has no date, so none is sent (the server removes any old one).
+  if (values.status !== 'todo') {
+    payload.solvedOn = values.solvedOn
+  }
+  return payload
 }
 
 // A label, the input (children) and the hint or error under it. Same idea as in DriveForm.
@@ -122,7 +146,12 @@ function ProblemForm({ problem, onSubmit, onCancel }) {
 
   function handleChange(event) {
     const { name, value } = event.target
-    setValues({ ...values, [name]: value })
+    const next = { ...values, [name]: value }
+    // Moving a problem off the to-do list: start the date at today, so the field is not empty.
+    if (name === 'status' && value !== 'todo' && !next.solvedOn) {
+      next.solvedOn = todayInputValue()
+    }
+    setValues(next)
     // Typing in a field clears that field's error and the old success message.
     if (errors[name]) {
       setErrors({ ...errors, [name]: '' })
@@ -222,15 +251,30 @@ function ProblemForm({ problem, onSubmit, onCancel }) {
           <select {...inputProps('status')}>
             {PROBLEM_STATUSES.map((status) => (
               <option key={status} value={status}>
-                {capitalize(status)}
+                {formatStatus(status)}
               </option>
             ))}
           </select>
         </FormField>
 
-        <FormField name="solvedOn" label="Date" error={errors.solvedOn}>
-          {/* max stops the date picker from offering days in the future */}
-          <input type="date" max={todayInputValue()} {...inputProps('solvedOn')} />
+        {/* A problem on the to-do list has no date yet, so the field is only shown for the others. */}
+        {values.status !== 'todo' && (
+          <FormField name="solvedOn" label="Date" error={errors.solvedOn}>
+            {/* max stops the date picker from offering days in the future */}
+            <input type="date" max={todayInputValue()} {...inputProps('solvedOn')} />
+          </FormField>
+        )}
+
+        <FormField name="number" label="#" error={errors.number} hint="Optional. The number in your sheet.">
+          <input type="text" inputMode="numeric" {...inputProps('number')} />
+        </FormField>
+
+        <FormField name="companies" label="Companies" error={errors.companies} hint="Optional. Up to 300 characters.">
+          <input type="text" {...inputProps('companies')} />
+        </FormField>
+
+        <FormField name="notes" label="Remarks" error={errors.notes} hint="Optional. Up to 500 characters.">
+          <textarea rows="2" {...inputProps('notes')} />
         </FormField>
 
         <FormField

@@ -1,0 +1,415 @@
+# JobTrace
+
+A placement drive tracker that warns about drives at or above 8 LPA, with a DSA practice log next to it.
+
+## The problem
+
+Placement drives arrive by mail. Each one has its own deadline, test date and package, and they are easy to lose in an inbox.
+
+My college has a rule: a student placed at **8 LPA or more cannot sit later drives**. So applying to a high-paying drive is not a small decision, and I want a warning before I do it.
+
+On top of that, DSA practice is tracked nowhere. I do not know which topics I have solved enough of, or what to revise before a coding test.
+
+JobTrace puts both in one place.
+
+## Features
+
+The app has two separate sections, switched from the header.
+
+### Placements
+
+- **Dashboard:** deadlines in the next 7 days, and how many drives are at each stage.
+- **Drives with stages:** add, edit and delete drives. Each drive moves through `interested → applied → test → interview → offer`, or `rejected`. The list can be filtered by stage.
+- **8 LPA warning and confirm:** a drive at or above 8 LPA shows a warning. Moving it to "applied" asks for confirmation first.
+- **Calendar:** a month view of every apply deadline and test date. Click a day to see what is on it, click an entry to open the drive.
+- **Add to Google Calendar:** a link on the drive page and in the calendar's day list. It opens Google Calendar with the event filled in. No sign-in and no API.
+
+### Practice
+
+- **Overview** (like a study sheet's dashboard): tiles for Solved, Remaining, Complete (%), and Easy, Medium and Hard as "solved / total". A "By difficulty" table and a "By topic" table (Solved, Remaining, Total, % done, with a thin progress bar per topic), your 3 weakest topics, and your 5 most recent problems.
+- **Problem log as a table:** Done (a real checkbox), #, Topic, Question (linked), Difficulty (green, yellow or red pill), Companies, Remarks, Edit and Delete. Ticking Done marks the problem solved with today's date; unticking puts it back on the to-do list. Filter by topic, level and status (todo, solved, attempted). On a phone the Companies and Remarks columns are hidden.
+- **CSV import:** the "Import CSV" button on the Problems page reads a study-sheet CSV in the browser, shows how many problems it found, then adds them. Problems whose title is already in your log (any capital letters) are skipped, and a row with a mistake is reported without stopping the others. See [CSV import](#csv-import).
+- **To-do list:** a problem can be `todo` (not started, no date). Only solved problems count in the stats and the weakest topics.
+- **Weakest topics:** each solved problem scores easy 1, medium 2, hard 3 for its topic. The lowest scores are your weakest topics. Topics with nothing solved come first. Attempted problems earn no score.
+
+### Also
+
+- **Prep panel:** on a drive that has a coding test, the drive page shows the days left to the test and your 3 weakest topics.
+- **Light and dark theme:** a toggle in the header. The new theme spreads out from the button as a ripple.
+
+## Tech stack
+
+| Part | What |
+|---|---|
+| Client | React 19, Vite 8, React Router 7, plain CSS with theme variables |
+| Server | Node.js, Express 5 |
+| Database | MongoDB (Atlas or local) with Mongoose 9 |
+| Tests | Jest and Supertest |
+| Lint | oxlint |
+
+The client has no UI library and no state library. The calendar grid is built by hand.
+
+## Architecture
+
+```
+React (Vite)  ──HTTP, JSON──▶  Express REST API  ──Mongoose──▶  MongoDB
+ localhost:5173                 localhost:5000/api
+```
+
+The React app only talks to the API (through `client/src/api/`). The API validates every request and is the only thing that touches the database.
+
+### Folder layout
+
+```
+JobTrace/
+├── client/
+│   └── src/
+│       ├── api/          one small function per API route (client.js does the fetch and errors)
+│       ├── components/   reusable pieces (forms, lists, calendar grid, dialogs, theme toggle)
+│       ├── hooks/        useDrive, useTheme
+│       ├── pages/        one file per screen
+│       ├── utils/        pure helpers (dates, 8 LPA rule, calendar grid, Google Calendar link,
+│       │                 csv.js and problemImport.js for the CSV import) and their tests
+│       └── constants.js  stages, topics, levels, the 8 LPA cap
+├── server/
+│   ├── src/
+│   │   ├── config/       db connection and constants
+│   │   ├── controllers/  driveController, problemController, prepController
+│   │   ├── middleware/   notFound, errorHandler
+│   │   ├── models/       Drive, Problem
+│   │   ├── routes/       driveRoutes, problemRoutes, prepRoutes
+│   │   ├── utils/        prep.js (scoring, totals and day counting, no database), plainDate.js
+│   │   ├── app.js        builds the Express app
+│   │   └── server.js     connects to the database and starts listening
+│   ├── scripts/      seedDemo.js (optional demo data)
+│   ├── data/         your own CSV files (git-ignored, see CSV import)
+│   └── tests/
+└── docs/screenshots/
+```
+
+### Models
+
+**Drive**
+
+| Field | Rule |
+|---|---|
+| `company`, `role` | required, 2 to 80 characters. The pair must be unique |
+| `ctcLPA` | optional, 0 to 100 |
+| `stipendPerMonth` | optional, 0 or more |
+| `applyDeadline` | required date |
+| `testDate` | optional date |
+| `stage` | one of the 6 stages, default `interested` |
+| `hasCodingTest` | true or false, default false |
+| `link` | optional, starts with `http://` or `https://` |
+| `notes` | optional, up to 500 characters |
+| `isAboveCap` | calculated, not stored: true when `ctcLPA` is 8 or more |
+
+**Problem**
+
+| Field | Rule |
+|---|---|
+| `title` | required, 2 to 120 characters |
+| `link` | optional, starts with `http://` or `https://` |
+| `topic` | required, one of 20 topics (arrays, strings, hashing, two-pointers, sliding-window, stack-queue, linked-list, binary-search, recursion, trees, graphs, dp, greedy, heap, 2d-arrays, searching-sorting, backtracking, binary-search-trees, tries, bit-manipulation) |
+| `level` | required: easy, medium or hard |
+| `status` | `solved`, `attempted` or `todo`, default `solved` |
+| `solvedOn` | date, default today, cannot be in the future. Required unless the status is `todo`: a todo has no date, and the server removes the date when a problem goes back to todo |
+| `number` | optional whole number, 1 or more (the `#` in a study sheet) |
+| `companies` | optional text, up to 300 characters |
+| `notes` | optional text, up to 500 characters (the sheet's "Remarks") |
+| `minutesTaken` | optional whole number, 1 to 300 |
+
+### How the two sections stay separate
+
+Drive code and problem code live in their own files and do not import each other:
+
+- Drives: `models/Drive.js`, `controllers/driveController.js`, `routes/driveRoutes.js`
+- Problems: `models/Problem.js`, `controllers/problemController.js`, `routes/problemRoutes.js`, `utils/prep.js`
+
+The one feature that needs both, "prep for a drive's coding test", is in **`controllers/prepController.js`** (and `routes/prepRoutes.js`). It is the only bridge: it reads one drive and your solved problems.
+
+`server/tests/separation.test.js` checks these import boundaries on the server. It reads the source files and fails if a drive file imports a problem file, a problem file imports a drive file, or any file other than the bridge (and `app.js`, which only wires routes) uses both. It is a check on imports, not proof of full isolation: the two sections still share the database, `config/constants.js`, the error middleware, and on the client the header and the prep panel.
+
+## API
+
+Base path: `/api`. Errors always use the shape described under [Validation and error handling](#validation-and-error-handling).
+
+| Method and path | What it does | Success | Errors |
+|---|---|---|---|
+| `GET /health` | Server and database status | 200 | |
+| `GET /drives?stage=` | All drives, earliest deadline first. Optional stage filter | 200 | 400 unknown stage |
+| `GET /drives/upcoming?days=7` | Drives still at `interested` with a deadline in the next N days | 200 | 400 bad `days` |
+| `GET /drives/:id` | One drive | 200 | 400 bad id, 404 not found |
+| `POST /drives` | Create a drive | 201 | 400 validation, 409 same company and role exists |
+| `PUT /drives/:id` | Change a drive | 200 | 400 bad id or validation, 404, 409 |
+| `PATCH /drives/:id/stage` | Change only the stage. Body: `{ "stage": "applied" }` | 200 | 400 bad id or stage, 404 |
+| `DELETE /drives/:id` | Delete a drive | 204 | 400 bad id, 404 |
+| `GET /drives/:id/prep` | Days to the test (`null` if no test date) and the 3 weakest topics. Served by `prepController` | 200 | 400 bad id, 404 |
+| `GET /problems?topic=&level=&status=` | All problems, newest solved first (todo problems last, then by `number`). All three filters optional | 200 | 400 unknown topic, level or status |
+| `GET /problems/stats` | Solved counts per topic and level, the weakest topics, and `all`: the totals of every problem whatever its status (total, per level, per topic) | 200 | |
+| `POST /problems` | Log a problem | 201 | 400 validation |
+| `POST /problems/import` | Import many problems. Body: `{ "rows": [ { title, topic, level, status, number, link, companies, notes } ] }`, 1 to 500 rows. Answers `{ added, skipped, errors: [{ row, message }] }` | 200 | 400 no rows, not an array, more than 500 |
+| `PUT /problems/:id` | Change a problem | 200 | 400 bad id or validation, 404 |
+| `PATCH /problems/:id/status` | The Done checkbox. Body: `{ "status": "solved" }` (date becomes today, an already solved problem keeps its date) or `{ "status": "todo" }` (date removed) | 200 | 400 bad id or other status, 404 |
+| `DELETE /problems/:id` | Delete a problem | 204 | 400 bad id, 404 |
+| any other URL | | | 404 |
+
+## Setup
+
+You need:
+
+- **Node.js 20.19 or newer** (Vite 8 needs it)
+- A **MongoDB** database. A free MongoDB Atlas cluster works. You need two databases on it: one for the app and one for the tests (see [Tests](#tests))
+
+Steps:
+
+```bash
+git clone https://github.com/Ayush-Singh0583/JobTrace.git JobTrace
+cd JobTrace
+
+# server
+cd server
+cp .env.example .env        # then open .env and fill in your values
+npm install
+
+# client
+cd ../client
+cp .env.example .env
+npm install
+```
+
+What goes in `server/.env`:
+
+| Variable | Meaning |
+|---|---|
+| `PORT` | Port for the API. Default `5000` |
+| `MONGO_URI` | Connection string for the app's database |
+| `MONGO_URI_TEST` | Connection string for a **different** database, used only by the tests |
+| `CLIENT_ORIGIN` | Where the React app runs, for CORS. Default `http://localhost:5173` |
+
+`client/.env` has one variable, `VITE_API_URL` (default `http://localhost:5000/api`).
+
+`.env` files are git-ignored. Only the `.env.example` files are committed, and they contain placeholders.
+
+**Optional: fill the app with demo data.** To see the app with something in it (this is how the screenshots were made):
+
+```bash
+cd server
+npm run seed:demo
+```
+
+It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to**, so only run it on a database you are happy to clear. It never touches the test database.
+
+## Run
+
+Use two terminals.
+
+```bash
+# terminal 1
+cd server
+npm run dev
+```
+
+```bash
+# terminal 2
+cd client
+npm run dev
+```
+
+Open **http://localhost:5173**.
+
+To check that the API is up: `http://localhost:5000/api/health` should answer `{"status":"ok","db":"connected"}`.
+
+Other client commands: `npm run lint` and `npm run build`.
+
+## CSV import
+
+On the Problems page, **Import CSV** adds many problems from a study-sheet file. Keep your own files in `server/data/` (git-ignored through `server/data/*.csv`; the app never reads that folder, you pick the file in the browser).
+
+The first row must be a header. These columns are read (their order does not matter), and **Topic, Question and Difficulty must be there**:
+
+| Column | Becomes |
+|---|---|
+| `Done` | `TRUE` gives status `solved` (date = the day of the import), anything else gives `todo` |
+| `#` | `number` |
+| `Topic` | `topic` (see below) |
+| `Question` | `title` |
+| `Difficulty` | `level`: Easy, Medium, Hard become easy, medium, hard |
+| `Link` | `link` |
+| `Companies` | `companies` |
+| `Remarks` | `notes` |
+
+Sheet topics: Arrays → arrays, Strings → strings, 2D Arrays → 2d-arrays, Searching & Sorting → searching-sorting, Backtracking → backtracking, Linked List → linked-list, Stacks & Queues → stack-queue, Greedy → greedy, Binary Trees → trees, Binary Search Trees → binary-search-trees, Heaps & Hashing → heap, Graphs → graphs, Tries → tries, DP → dp, Bit Manipulation → bit-manipulation.
+
+How it works:
+
+1. The browser reads the file with a small CSV parser (`client/src/utils/csv.js`, no library). It handles quoted fields, commas and line breaks inside quotes, `""` for a quote, and the byte order mark that Google Sheets and Excel add.
+2. `client/src/utils/problemImport.js` maps the sheet's words to the app's words and shows a preview ("Found 80 problems: 18 solved, 62 to do").
+3. You confirm, and the rows are sent to `POST /api/problems/import` as JSON (at most 500).
+4. The server checks every row with the Problem model. A title that is already in your log (any capital letters) is skipped, also when it appears twice in the file. A row that breaks a rule is listed with its row number (1 is the first row under the header) and the other rows still go in.
+5. The answer is shown: **added**, **skipped**, and the rows with errors.
+
+Importing the same file twice is safe: the second time everything is skipped.
+
+## Tests
+
+```bash
+cd server
+npm test
+```
+
+7 test suites, 70 tests. They run against a real MongoDB database, one test file at a time.
+
+| Suite | What it covers |
+|---|---|
+| `drives.test.js` | health check, create and validation, duplicate (409), bad and unknown ids, update validators, stage change, delete, the upcoming list, the 8 LPA flag, the unknown-route 404 |
+| `problems.test.js` | create and every validation rule (including a plain date for today and tomorrow), empty optional fields, list order and filters, update, delete, the stats; todo problems (no date), `number`, `companies` and `notes`, the status filter, the Done route (`PATCH /problems/:id/status`), and the stats totals that include todo |
+| `import.test.js` | the import route: valid rows, a bad topic or other broken rules reported by row, duplicates skipped (any capital letters, also inside one upload, also when imported twice), 0 and more than 500 rows rejected, 500 rows accepted |
+| `weakestTopics.test.js` | the scoring and ordering of weakest topics, ties, ignored attempted problems (pure functions, no database) |
+| `prep.test.js` | the prep route: days to test, no test date, past test date, weakest topics changing, bad and unknown ids |
+| `separation.test.js` | the server import boundaries between drive code and problem code |
+| `separationData.test.js` | with real data: deleting a drive leaves every problem untouched |
+
+The client has a few tests of its own for the CSV parser (quoted fields, line breaks, escaped quotes, byte order mark, blank lines) and the sheet mapping (every topic, Done to status, missing columns, more than 500 rows). They use Node's built-in test runner, so no extra library:
+
+```bash
+cd client
+npm test
+```
+
+**The test database is protected.** The tests delete data and drop the whole database when they finish, so they must never touch your real one. Before connecting, `tests/testDb.js` checks `MONGO_URI_TEST` and stops with a clear message if:
+
+- `MONGO_URI_TEST` is missing,
+- it is the same as `MONGO_URI`, or
+- it uses the same database name as `MONGO_URI`.
+
+Nothing is touched in those cases.
+
+## Screenshots
+
+| | |
+|---|---|
+| Dashboard | ![Dashboard](docs/screenshots/dashboard.png) |
+| Drives | ![Drives](docs/screenshots/drives.png) |
+| Calendar | ![Calendar](docs/screenshots/calendar.png) |
+| Drive page with prep panel | ![Drive page](docs/screenshots/drive-prep.png) |
+| Practice overview | ![Practice overview](docs/screenshots/practice-overview.png) |
+| Practice by topic | ![Practice by topic](docs/screenshots/practice-topics.png) |
+| Practice by topic | ![Practice by topic](docs/screenshots/practice-topics.png) |
+| Problem log | ![Problem log](docs/screenshots/problems.png) |
+| Dark theme | ![Dark theme](docs/screenshots/dark-theme.png) |
+
+## AI development experience: Code0
+
+How I used Code0 while building JobTrace: five tasks, what it did, and how I checked the result.
+
+<!-- REVIEW: this whole section is a draft. Edit it into your own words. The only records on disk are the two files in .code0/tasks and the four commits that carry a Code-Zero co-author line (tests and theme). Everything about the reviews is written from what you told me, so check each one. -->
+
+### Task 1
+
+**Task:** A review of step 4 (the drive list and form) found five problems. I asked for them to be fixed as part of step 5: the 8 LPA confirm also in the drive form, a clear error when the server sends back something that is not JSON, a "Back to drives" link when a drive cannot be loaded, a field error for number input like "1e" instead of saving it as empty, and removing a drive that is already deleted.
+
+**How Code0 helped:** The review gave the five findings.
+<!-- REVIEW: no Code0 record of this review exists on disk. Confirm it was Code0, then say in one line what it flagged first. -->
+
+**What I verified:** I checked each fix in the browser: the confirm appears when I mark a drive as applied with a CTC of 8 or more, "1e" shows a field error, a deleted drive's row disappears, and a bad drive link shows the error with "Back to drives".
+
+**Outcome:** All five fixed. The 8 LPA confirm is still client-only, which is listed under known limitations.
+
+### Task 2
+
+**Task:** Add server tests with Jest and Supertest, using a separate test database that can never be the real one.
+
+**How Code0 helped:** It added the safety helper `tests/testDb.js` and the Jest config, wrote `tests/drives.test.js` (12 tests for create, validation, duplicates, update, stage change, delete, the upcoming list, the 8 LPA flag and the 404), ran them, and checked whether they exposed a real app bug. It flagged the "Test suite failed to run" result that appears when the guard refuses to start.
+
+**What I verified:** I read that failure and confirmed it was expected: the guard stops the run when `MONGO_URI_TEST` is missing or points at the same database as `MONGO_URI`. After the test database was set up the suite passed.
+
+**Outcome:** The tests found no bug in the app code. The guard is kept, and the later test files (problems, prep, separation) use it too. Today: 6 suites, 49 tests, all passing.
+<!-- REVIEW: "found no bug in the app code" comes from my notes of that step. Check it still matches what you remember. -->
+
+### Task 3
+
+**Task:** Restyle the client with a beige and brown theme, light and dark modes, a sun/moon toggle in the header, and a ripple when switching.
+
+**How Code0 helped:** It added the theme variables in `index.css`, an inline script in `index.html` that sets the theme before the page paints (so there is no flash), the `useTheme` hook, and the `ThemeToggle` component. The ripple uses the browser's View Transitions API and falls back to an instant switch when the browser lacks it or the user prefers reduced motion. It also restyled the dashboard cards.
+
+**What I verified:** I clicked the toggle in the browser in both directions: the page changes theme, the choice is saved and survives a reload, and the button's label changes between "Switch to dark mode" and "Switch to light mode". I also took the dark-theme screenshot with the real toggle.
+
+**Outcome:** Working in Chrome. The ripple does not run in Firefox (it switches instantly), which is listed under known limitations.
+<!-- REVIEW: add anything you checked yourself, such as contrast or reduced motion. I have not recorded those checks. -->
+
+### Task 4
+
+**Task:** A review of the practice log and the calendar page, after both were built.
+
+**How Code0 helped:** The review pointed at accessibility gaps and missing edge-case tests.
+<!-- REVIEW: nothing on disk shows Code0 did this review (the practice and calendar commits have no Code-Zero line). The findings above are guessed from the fixes in Task 5. Write what it really said, or remove this task. -->
+
+**What I verified:** <!-- REVIEW: write what you checked yourself, or leave this out. -->
+
+**Outcome:** The findings were fixed in Task 5.
+
+### Task 5
+
+**Task:** Fix what the practice and calendar review found.
+
+**How Code0 helped:** The changes: Edit and Delete buttons now say which item they belong to (screen readers), the problem form moves focus to the title when you start editing, the calendar's selected-day list is announced when it changes, two tests for plain dates (today accepted, tomorrow rejected), and `separationData.test.js`, which checks with real data that deleting a drive leaves every problem alone.
+<!-- REVIEW: the commit for these changes has no Code-Zero line. Say whether Code0 wrote them or you did. -->
+
+**What I verified:** I ran the server tests (6 suites, 49 tests, all passing), the client lint (clean) and the client build (succeeds).
+
+**Outcome:** Fixed and committed.
+
+## Validation and error handling
+
+**Server (the real check).** Every rule lives in the Mongoose models, so the API rejects bad data no matter who calls it. Updates also run the rules (`runValidators`).
+
+Every error has the same shape, so the client handles them in one place:
+
+```json
+{ "error": { "message": "Validation failed", "details": { "company": "Company is required" } } }
+```
+
+| Situation | Status |
+|---|---|
+| Bad id format, unknown filter value, bad `days` | 400 |
+| A model rule is broken (the `details` object says which field and why) | 400 |
+| Body that is not valid JSON | 400 |
+| Id is valid but nothing has it | 404 |
+| Unknown URL | 404 |
+| Same company and role already exists | 409 |
+| Anything unexpected | 500, with a plain message and no stack trace |
+
+**Client.**
+
+- The forms check the same rules before sending and show the message under the field. If the server still answers 400, its `details` are shown under the same fields. Other errors appear as one message at the top of the form.
+- Number fields are text inputs with a pattern check, so something like `1e` is an error and not a silent empty value.
+- A double click on a save button sends one request.
+- Every page has a loading state, an error state with "Try again", and an empty state. If the API is down you see a readable message, not a blank page.
+- Deleting something that is already gone counts as success.
+- Responses that are not JSON are reported as "Unexpected response from the server".
+
+## Known limitations
+
+- **No login.** It is a single-user app: everyone who opens it sees the same data.
+- **No pagination.** Lists load everything. The practice overview and the stats load all problems into memory.
+- **Time zones.** Dates are stored as midnight UTC and shown as the day you picked. "Today" (days left, the upcoming list, the test countdown, the calendar highlight, the "not in the future" rule for solved dates) depends on the time zone of the server and of the browser. If they differ, "today" can be a day apart.
+- **One date test depends on the machine's time zone.** The plain-date "tomorrow is rejected" test in `problems.test.js` assumes the server runs in the same time zone as the user. It passes in IST and could fail on a machine set to a very different zone.
+- **Company and role names are case-sensitive.** "Google" and "google" count as different drives.
+- **The 8 LPA confirm is client-only.** The API itself still accepts a move to "applied" for a drive at or above 8 LPA.
+- **Topics, levels and stages are copied** into the client from the server. Nothing checks automatically that the two copies match.
+- **Weakest-topic ties follow the topic list order.** When two topics have the same score, the one earlier in the list is shown first.
+- **The theme ripple does not show in Firefox.** The theme still switches, just without the animation.
+- **Few client-side tests.** Only the CSV parser and the sheet mapping have client tests. The pages and components were checked by hand in the browser.
+- **The import matches on the title only.** Two different problems with the same title count as one: the second is skipped. Titles are compared after trimming and ignoring capital letters, not by link.
+- **One import is one request of at most 500 rows.** A bigger file has to be split. The sheet's topic and difficulty names are mapped in the browser (`problemImport.js`); a name that is not in the list is reported as an error for that row.
+- **The Done checkbox knows two states.** Unticking sets a problem to `todo`, so an `attempted` problem loses that status. "Remaining" counts everything that is not solved (todo and attempted).
+- **No timeout on requests.** If the server accepts a request and never answers, the page keeps waiting.
+- **Import checks, not full isolation.** `separation.test.js` only looks at server imports (see above).
+
+## Future work
+
+- **JWT login**, so each person has their own drives and problems.
+- **Deployment:** API on a host such as Render, client on Netlify or Vercel, database already on Atlas.
+- **Deadline reminders** a day before a deadline or test.
+- **Auto-detecting drives from placement emails** (Gmail API with OAuth), shown as suggestions to confirm.

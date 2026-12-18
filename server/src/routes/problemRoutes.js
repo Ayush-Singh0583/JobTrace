@@ -3,7 +3,9 @@ const {
   getProblems,
   getProblemStats,
   createProblem,
+  importProblems,
   updateProblem,
+  updateProblemStatus,
   deleteProblem,
 } = require('../controllers/problemController');
 
@@ -14,7 +16,9 @@ router.get('/', getProblems);
 // (Compare driveRoutes.js, where "/upcoming" has to come before "/:id".)
 router.get('/stats', getProblemStats);
 router.post('/', createProblem);
+router.post('/import', importProblems);
 router.put('/:id', updateProblem);
+router.patch('/:id/status', updateProblemStatus);
 router.delete('/:id', deleteProblem);
 
 module.exports = router;

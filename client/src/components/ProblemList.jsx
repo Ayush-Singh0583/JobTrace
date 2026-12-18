@@ -1,20 +1,21 @@
-import { useEffect, useState } from 'react'
-import { deleteProblem, getProblems } from '../api/problems'
-import { LEVELS, TOPICS } from '../constants'
-import { formatLevel, formatTopic } from '../utils/format'
+import { useEffect, useRef, useState } from 'react'
+import { deleteProblem, getProblems, setProblemStatus } from '../api/problems'
+import { LEVELS, PROBLEM_STATUSES, TOPICS } from '../constants'
+import { formatLevel, formatStatus, formatTopic } from '../utils/format'
 import ConfirmDialog from './ConfirmDialog'
 import EmptyState from './EmptyState'
 import ErrorMessage from './ErrorMessage'
 import Loading from './Loading'
-import ProblemRow from './ProblemRow'
+import ProblemTable from './ProblemTable'
 
-// The list of problems with its two filters and the delete confirm.
+// The table of problems with its three filters, the Done checkboxes and the delete confirm.
 //   refreshKey  the page changes this number after an add or edit, so the list loads again
 //   onEdit      called with the problem when Edit is clicked
 //   onChanged   called with the problem's id after a delete, so the page can stop editing it
 function ProblemList({ refreshKey, onEdit, onChanged }) {
   const [topic, setTopic] = useState('') // '' means "all topics"
   const [level, setLevel] = useState('') // '' means "all levels"
+  const [status, setStatus] = useState('') // '' means "all statuses"
   const [problems, setProblems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -24,12 +25,19 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
+  // Ticking a Done checkbox. The ref lists the ids being saved right now: it changes instantly
+  // (state does not), so a double click cannot send two requests for the same problem.
+  // The state copy is what the table reads, to disable that checkbox while it waits.
+  const togglingRef = useRef(new Set())
+  const [togglingIds, setTogglingIds] = useState([])
+  const [toggleError, setToggleError] = useState('')
+
   // Load again when a filter changes, when the page says something changed, or on "Try again".
   // A change from the page (refreshKey) does not show the Loading text: the list just updates.
   useEffect(() => {
     let ignore = false // stops an older, slower answer from overwriting a newer one
 
-    getProblems({ topic, level })
+    getProblems({ topic, level, status })
       .then((data) => {
         if (!ignore) {
           setProblems(data)
@@ -46,7 +54,7 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     return () => {
       ignore = true
     }
-  }, [topic, level, refreshKey, reloadCount])
+  }, [topic, level, status, refreshKey, reloadCount])
 
   // The handlers (not the effect) switch Loading on, as on the drives page.
   function changeTopic(newTopic) {
@@ -61,11 +69,18 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     setLevel(newLevel)
   }
 
+  function changeStatus(newStatus) {
+    setLoading(true)
+    setError('')
+    setStatus(newStatus)
+  }
+
   function clearFilters() {
     setLoading(true)
     setError('')
     setTopic('')
     setLevel('')
+    setStatus('')
   }
 
   function retry() {
@@ -82,6 +97,30 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   function removeFromList(id) {
     setProblems(problems.filter((problem) => problem._id !== id))
     onChanged(id)
+  }
+
+  // The Done checkbox was clicked. done = true: solved (the server sets today as the date);
+  // done = false: back to todo (the server removes the date).
+  async function handleToggle(problem, done) {
+    const id = problem._id
+    if (togglingRef.current.has(id)) return // already saving this one
+    togglingRef.current.add(id)
+    setTogglingIds([...togglingRef.current])
+    setToggleError('')
+
+    try {
+      const updated = await setProblemStatus(id, done ? 'solved' : 'todo')
+      setProblems((list) => list.map((item) => (item._id === id ? updated : item)))
+    } catch (err) {
+      if (err.status === 404) {
+        removeFromList(id) // deleted somewhere else: it is gone
+      } else {
+        setToggleError(err.message)
+      }
+    } finally {
+      togglingRef.current.delete(id)
+      setTogglingIds([...togglingRef.current])
+    }
   }
 
   async function handleConfirmDelete() {
@@ -104,7 +143,7 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     }
   }
 
-  const hasFilter = topic !== '' || level !== ''
+  const hasFilter = topic !== '' || level !== '' || status !== ''
 
   // Loading, then error, then empty, then the list (same order as DrivesPage).
   let content
@@ -129,11 +168,13 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     )
   } else {
     content = (
-      <ul className="problem-list">
-        {problems.map((problem) => (
-          <ProblemRow key={problem._id} problem={problem} onEdit={onEdit} onDelete={openDeleteDialog} />
-        ))}
-      </ul>
+      <ProblemTable
+        problems={problems}
+        busyIds={togglingIds}
+        onToggle={handleToggle}
+        onEdit={onEdit}
+        onDelete={openDeleteDialog}
+      />
     )
   }
 
@@ -162,8 +203,20 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
             ))}
           </select>
         </div>
+        <div className="filter">
+          <label htmlFor="status-filter">Status</label>
+          <select id="status-filter" value={status} onChange={(event) => changeStatus(event.target.value)}>
+            <option value="">All statuses</option>
+            {PROBLEM_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {formatStatus(s)}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
+      {toggleError && <ErrorMessage message={toggleError} />}
       {content}
 
       <ConfirmDialog
