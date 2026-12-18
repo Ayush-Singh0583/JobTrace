@@ -1,0 +1,51 @@
+// Central error handler. Any error thrown in a route ends up here.
+// Express knows it is an error handler because it has 4 parameters (err, req, res, next).
+// Every response has the same shape: { error: { message, details } }
+function errorHandler(err, req, res, next) {
+  // Bad id, e.g. /api/drives/abc (not a valid MongoDB ObjectId)
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      error: { message: `Invalid ${err.path}: ${err.value}`, details: null },
+    });
+  }
+
+  // Schema rules broken, e.g. missing company or negative CTC.
+  // details becomes { fieldName: "message" } so the form can show it under the field.
+  if (err.name === 'ValidationError') {
+    const details = {};
+    for (const field in err.errors) {
+      details[field] = err.errors[field].message;
+    }
+    return res.status(400).json({
+      error: { message: 'Validation failed', details },
+    });
+  }
+
+  // Duplicate key (error code 11000): the unique index on company + role was hit.
+  if (err.code === 11000) {
+    return res.status(409).json({
+      error: {
+        message: 'A drive with this company and role already exists',
+        details: err.keyValue || null,
+      },
+    });
+  }
+
+  // Request body is not valid JSON (thrown by express.json()). That is the client's mistake.
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      error: { message: 'Request body is not valid JSON', details: null },
+    });
+  }
+
+  // Anything else is our bug. Log it on the server only, and send a generic message.
+  // No stack trace or internal details go to the client.
+  if (process.env.NODE_ENV !== 'test') {
+    console.error(err);
+  }
+  res.status(500).json({
+    error: { message: 'Something went wrong on the server', details: null },
+  });
+}
+
+module.exports = errorHandler;
