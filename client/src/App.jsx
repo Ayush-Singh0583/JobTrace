@@ -1,12 +1,44 @@
-import { Link, NavLink, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import DrivesPage from './pages/DrivesPage'
+import CalendarPage from './pages/CalendarPage'
 import DriveDetailPage from './pages/DriveDetailPage'
 import DriveFormPage from './pages/DriveFormPage'
+import PracticePage from './pages/PracticePage'
+import ProblemsPage from './pages/ProblemsPage'
 import EmptyState from './components/EmptyState'
 import ThemeToggle from './components/ThemeToggle'
 
+// The app has two separate sections. The header shows a switch between them, and under it
+// only the pages of the section you are in.
+// "end" means the link is active only on that exact URL (so Overview is not active on /practice/problems).
+const SECTIONS = [
+  {
+    id: 'placements',
+    name: 'Placements',
+    home: '/',
+    links: [
+      { to: '/', label: 'Dashboard', end: true },
+      { to: '/drives', label: 'Drives' },
+      { to: '/calendar', label: 'Calendar' },
+    ],
+  },
+  {
+    id: 'practice',
+    name: 'Practice',
+    home: '/practice',
+    links: [
+      { to: '/practice', label: 'Overview', end: true },
+      { to: '/practice/problems', label: 'Problems' },
+    ],
+  },
+]
+
 function App() {
+  const { pathname } = useLocation()
+  // Every URL that starts with /practice belongs to Practice. Everything else is Placements.
+  const current = pathname.startsWith('/practice') ? SECTIONS[1] : SECTIONS[0]
+
   return (
     <>
       <header className="app-header">
@@ -14,18 +46,33 @@ function App() {
           <Link to="/" className="brand">
             JobTrace
           </Link>
-          <div className="header-right">
-            <nav className="nav">
-              <NavLink to="/" end>
-                Dashboard
+
+          {/* The switch between the two sections. */}
+          <nav className="section-switch" aria-label="Sections">
+            {SECTIONS.map((section) => (
+              <Link
+                key={section.id}
+                to={section.home}
+                className={section.id === current.id ? 'section-tab section-tab-active' : 'section-tab'}
+                aria-current={section.id === current.id ? 'true' : undefined}
+              >
+                {section.name}
+              </Link>
+            ))}
+          </nav>
+
+          <ThemeToggle />
+        </div>
+
+        {/* The pages of the section you are in. */}
+        <div className="subnav-bar">
+          <nav className="container subnav" aria-label={`${current.name} pages`}>
+            {current.links.map((link) => (
+              <NavLink key={link.to} to={link.to} end={link.end}>
+                {link.label}
               </NavLink>
-              <NavLink to="/drives" end>
-                Drives
-              </NavLink>
-              <NavLink to="/drives/new">Add drive</NavLink>
-            </nav>
-            <ThemeToggle />
-          </div>
+            ))}
+          </nav>
         </div>
       </header>
 
@@ -39,6 +86,9 @@ function App() {
           <Route path="/drives/:id" element={<DriveDetailPage />} />
           {/* The key makes React start a fresh form when you move between add and edit. */}
           <Route path="/drives/:id/edit" element={<DriveFormPage key="edit" />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/practice" element={<PracticePage />} />
+          <Route path="/practice/problems" element={<ProblemsPage />} />
           {/* "*" matches any URL nothing else matched. */}
           <Route
             path="*"

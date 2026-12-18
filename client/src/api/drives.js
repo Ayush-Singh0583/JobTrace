@@ -30,6 +30,11 @@ export function updateStage(id, stage) {
   return request(`/drives/${id}/stage`, { method: 'PATCH', body: { stage } });
 }
 
+// What to practise before this drive's test: { weakestTopics: [{ topic, score }], daysToTest }.
+export function getDrivePrep(id) {
+  return request(`/drives/${id}/prep`);
+}
+
 export function deleteDrive(id) {
   return request(`/drives/${id}`, { method: 'DELETE' });
 }

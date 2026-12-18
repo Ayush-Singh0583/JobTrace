@@ -42,3 +42,58 @@ export function formatDaysLeft(days) {
   if (days > 1) return `${days} days left`;
   return `Overdue by ${-days} ${days === -1 ? 'day' : 'days'}`;
 }
+
+// "easy" -> "Easy"
+export function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function formatLevel(level) {
+  return capitalize(level);
+}
+
+// Topic ids are made for code ("two-pointers"). This turns them into words for people.
+// Two of them need a hand-written label, because capitalising alone would look wrong.
+const TOPIC_LABELS = { dp: 'DP', 'stack-queue': 'Stack / queue' };
+
+export function formatTopic(topic) {
+  return TOPIC_LABELS[topic] || capitalize(topic.replace(/-/g, ' ')) // "two-pointers" -> "Two pointers"
+}
+
+// Today as "2026-12-20" in the user's own calendar. (toISOString would give the UTC date,
+// which is still "yesterday" for a few hours after midnight in India.)
+export function todayInputValue() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+// The sentence for "days to the test": 5 -> "5 days to the test", 0 -> "The test is today".
+export function formatTestCountdown(days) {
+  if (days > 1) return `${days} days to the test`;
+  if (days === 1) return 'The test is tomorrow';
+  if (days === 0) return 'The test is today';
+  return 'The test date has passed';
+}
+
+// "2026-12-20" -> "Sunday, 20 December 2026". Used by the calendar. UTC, like formatDate,
+// so the weekday matches the day (the key is a plain date, not a moment in time).
+export function formatDayLong(dateKey) {
+  return new Date(`${dateKey}T00:00:00Z`).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+// (2026, 11) -> "December 2026". month is 0 to 11, like JavaScript's Date.
+export function formatMonthTitle(year, month) {
+  return new Date(Date.UTC(year, month, 1)).toLocaleDateString('en-IN', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}

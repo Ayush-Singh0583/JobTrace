@@ -6,3 +6,24 @@ export const STAGES = ['interested', 'applied', 'test', 'interview', 'offer', 'r
 // Same number as the server's PLACEMENT_CAP_LPA. The server decides isAboveCap for saved
 // drives; the client needs the number to check a CTC that is still being typed in the form.
 export const PLACEMENT_CAP_LPA = 8;
+
+// ----- DSA practice log -----
+// Same lists as server/src/config/constants.js (copied, because the client is a separate app).
+export const TOPICS = [
+  'arrays',
+  'strings',
+  'hashing',
+  'two-pointers',
+  'sliding-window',
+  'stack-queue',
+  'linked-list',
+  'binary-search',
+  'recursion',
+  'trees',
+  'graphs',
+  'dp',
+  'greedy',
+  'heap',
+];
+export const LEVELS = ['easy', 'medium', 'hard'];
+export const PROBLEM_STATUSES = ['solved', 'attempted'];

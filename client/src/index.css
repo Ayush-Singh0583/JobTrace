@@ -126,15 +126,8 @@ main.container {
 .header-inner {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 1rem;
   min-height: 60px;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
 }
 
 /* The serif font is only used for the JobTrace title. */
@@ -147,23 +140,59 @@ main.container {
   text-decoration: none;
 }
 
-.nav {
-  display: flex;
-  gap: 1rem;
+/* The switch between the two sections (Placements / Practice). Two tabs in one rounded track,
+   with the current one filled. A filled tab inside a track reads as "a switch", not as one more
+   link, and it is clickable, so it behaves the way it looks. margin-right: auto pushes the theme
+   button to the far right. */
+.section-switch {
+  display: inline-flex;
+  margin-right: auto;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
-.nav a {
+.section-tab {
+  padding: 0.375rem 1rem;
+  font-weight: 600;
   color: var(--muted);
   text-decoration: none;
-  padding: 0.5rem 0;
-  border-bottom: 2px solid transparent;
+  border-radius: 999px;
 }
 
-.nav a:hover {
+.section-tab:hover {
   color: var(--text);
 }
 
-.nav a.active {
+.section-tab-active,
+.section-tab-active:hover {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* The second bar: only the pages of the current section, as simple underlined tabs. */
+.subnav-bar {
+  border-top: 1px solid var(--border);
+}
+
+.subnav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.subnav a {
+  padding: 0.625rem 0;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.subnav a:hover {
+  color: var(--text);
+}
+
+.subnav a.active {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
@@ -691,5 +720,574 @@ textarea[aria-invalid='true'] {
 
   .stage-tile:hover {
     transform: none;
+  }
+}
+
+/* ---------- DSA practice log ----------
+   Only theme variables here, so everything follows the light and dark themes. */
+
+/* A plain surface box, for content that is not a list of rows. */
+.card {
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.card-note {
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+}
+
+.success-note {
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--badge-offer-fg);
+  background: var(--badge-offer-bg);
+  border-radius: var(--radius-sm);
+}
+
+/* Two filters side by side (they wrap on narrow screens). */
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.filter-row .filter select {
+  width: auto;
+}
+
+.problem-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.problem-row {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  padding: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.problem-title {
+  font-size: 1.05rem;
+  margin: 0;
+}
+
+.problem-title a {
+  color: var(--text);
+}
+
+.problem-meta {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.problem-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* .badge is shared with the stage badges; here it must not be pushed to the right. */
+.problem-tags .badge {
+  justify-self: auto;
+}
+
+/* Level badges reuse the stage colours: green = easy, amber = medium, red = hard. */
+.badge-level-easy {
+  background: var(--badge-offer-bg);
+  color: var(--badge-offer-fg);
+}
+
+.badge-level-medium {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.badge-level-hard {
+  background: var(--badge-rejected-bg);
+  color: var(--badge-rejected-fg);
+}
+
+.badge-attempted {
+  background: var(--badge-applied-bg);
+  color: var(--badge-applied-fg);
+}
+
+/* Stats table: one row per topic. It scrolls sideways on a very narrow screen instead of breaking. */
+.table-wrap {
+  overflow-x: auto;
+}
+
+.stats-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.stats-table th,
+.stats-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-table th:first-child,
+.stats-table td:first-child {
+  text-align: left;
+}
+
+.stats-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.stats-table tbody th {
+  font-weight: 400;
+}
+
+.stats-table tbody tr:last-child th,
+.stats-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.stat-zero {
+  color: var(--muted);
+}
+
+.stat-total {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* Weakest topics list, used on the dashboard and on the drive detail page. */
+.weakest-list {
+  list-style: decimal inside;
+  margin: 0 0 0.5rem;
+  padding: 0;
+}
+
+.weakest-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.weakest-topic {
+  font-weight: 600;
+}
+
+.weakest-score {
+  color: var(--muted);
+}
+
+.weakest-list + .field-hint {
+  margin-bottom: 1rem;
+}
+
+/* The prep panel on a drive's detail page. */
+.prep-panel {
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.prep-panel h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.prep-countdown {
+  margin-top: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+@media (min-width: 640px) {
+  .problem-row {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+
+  .problem-main {
+    grid-column: 1;
+  }
+
+  .problem-tags {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+
+  .problem-row .row-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Calendar ----------
+   Only theme variables here. Deadline = accent colour, test = the purple used for test badges.
+   Small screens come first; the wide-screen rules are in the media query at the end. */
+
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.cal-title {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.cal-wrap {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.cal-table {
+  width: 100%;
+  table-layout: fixed; /* seven equal columns, whatever is inside */
+  border-collapse: collapse;
+}
+
+.cal-table th {
+  padding: 0.5rem 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.cal-day {
+  position: relative; /* the day button's ::after is placed against this box */
+  height: 3.75rem;
+  padding: 0.25rem;
+  vertical-align: top;
+  text-align: center;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.cal-day:last-child {
+  border-right: none;
+}
+
+.cal-table tbody tr:last-child .cal-day {
+  border-bottom: none;
+}
+
+/* Days of the month before and after: shown, but faded. */
+.cal-day-outside {
+  opacity: 0.5;
+}
+
+.cal-day-selected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.cal-day-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+/* Stretches the click area over the whole day box. Chips sit above it (z-index below). */
+.cal-day-button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.cal-day-button:focus-visible {
+  outline: none; /* the box gets the ring instead, see below */
+}
+
+.cal-day-button:focus-visible::after {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+.cal-day-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%; /* equal width and height + 50% = a circle (used for today) */
+  font-size: 0.9rem;
+}
+
+.cal-day-today .cal-day-number {
+  font-weight: 700;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* Narrow screens: a dot and a number instead of chips. */
+.cal-count {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.cal-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cal-chips {
+  display: none;
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0;
+}
+
+.cal-chip {
+  position: relative;
+  z-index: 1; /* above the day button's stretched ::after, so a chip click opens the drive */
+  display: flex;
+  flex-wrap: wrap; /* the 8 LPA mark drops under the name when there is no room beside it */
+  align-items: center;
+  gap: 0.125rem 0.25rem;
+  min-width: 0;
+  margin-bottom: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.75rem;
+  text-align: left;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.cal-chip-text {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* a long company name gets "…" instead of breaking the box */
+}
+
+.cal-chip-deadline {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.cal-chip-test {
+  color: var(--badge-stage-fg);
+  background: var(--badge-stage-bg);
+}
+
+.cal-chip:hover {
+  text-decoration: underline;
+}
+
+/* The small "8 LPA" mark, on chips and in the day list. Same amber as the cap warning. */
+.cal-cap {
+  flex: none;
+  padding: 0 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: 4px;
+}
+
+.cal-legend {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+
+/* "Deadline" and "Test" labels: in the legend and in the day list. */
+.cal-kind {
+  display: inline-block;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.cal-kind-deadline {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.cal-kind-test {
+  color: var(--badge-stage-fg);
+  background: var(--badge-stage-bg);
+}
+
+.cal-day-list {
+  margin-top: 1.5rem;
+}
+
+.cal-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cal-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.cal-entry-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.cal-entry-company {
+  font-weight: 600;
+  color: var(--text); /* same as the company links on the dashboard */
+}
+
+/* The buttons on the drive detail page. */
+.calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.5rem 0 0;
+}
+
+@media (min-width: 640px) {
+  .cal-title {
+    flex: 1 1 auto;
+  }
+
+  .cal-day {
+    height: 6.5rem;
+    padding: 0.25rem 0.25rem 0;
+    text-align: left;
+  }
+
+  .cal-day-button {
+    text-align: left;
+  }
+
+  .cal-count {
+    display: none;
+  }
+
+  .cal-chips {
+    display: block;
+  }
+}
+
+/* ---------- Header on small screens ----------
+   The title, the section switch and the theme button need to fit on one line, so on a phone
+   they get a little less padding and gap. */
+@media (max-width: 479px) {
+  .header-inner {
+    gap: 0.5rem;
+  }
+
+  .brand {
+    font-size: 1.25rem;
+  }
+
+  .section-tab {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.9rem;
+  }
+}
+
+/* Very small phones (320px wide): the switch gets its own row under the title and the button. */
+@media (max-width: 359px) {
+  .header-inner {
+    flex-wrap: wrap;
+    padding-top: 0.5rem;
+  }
+
+  .brand {
+    margin-right: auto; /* keeps the theme button on the right of the first row */
+  }
+
+  .section-switch {
+    order: 1; /* after the title and the button */
+    flex: 1 1 100%;
+    margin-right: 0;
+    margin-bottom: 0.5rem;
+  }
+
+  .section-tab {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+/* ---------- Practice overview ---------- */
+.practice-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+}
+
+.practice-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 1.25rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.practice-tile-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (min-width: 640px) {
+  .practice-tiles {
+    grid-template-columns: repeat(4, 1fr);
   }
 }

@@ -5,9 +5,11 @@ import { STAGES } from '../constants'
 import { capConfirmText, needsCapConfirm } from '../utils/cap'
 import { formatDate, formatStage } from '../utils/format'
 import useDrive from '../hooks/useDrive'
+import AddToCalendarLink from '../components/AddToCalendarLink'
 import CapWarning from '../components/CapWarning'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorMessage from '../components/ErrorMessage'
+import PrepPanel from '../components/PrepPanel'
 import Loading from '../components/Loading'
 import StageBadge from '../components/StageBadge'
 
@@ -141,6 +143,17 @@ function DriveDetailPage() {
           <dd className="detail-notes">{drive.notes || 'No notes'}</dd>
         </div>
       </dl>
+
+      {/* Opens Google Calendar's add-event page in a new tab. No sign-in needed here. */}
+      <div className="calendar-actions">
+        <AddToCalendarLink drive={drive} type="deadline" label="Add deadline to Google Calendar" />
+        {drive.testDate && (
+          <AddToCalendarLink drive={drive} type="test" label="Add test to Google Calendar" />
+        )}
+      </div>
+
+      {/* Test prep only makes sense for drives that have a coding test. */}
+      {drive.hasCodingTest && <PrepPanel driveId={drive._id} />}
 
       <Link to="/drives" className="back-link">
         ← Back to drives
