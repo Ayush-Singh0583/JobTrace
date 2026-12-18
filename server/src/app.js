@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const driveRoutes = require('./routes/driveRoutes');
+const problemRoutes = require('./routes/problemRoutes');
+const prepRoutes = require('./routes/prepRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -23,6 +25,12 @@ app.get('/api/health', (req, res) => {
 
 // Every route in driveRoutes.js is served under /api/drives.
 app.use('/api/drives', driveRoutes);
+
+// The one route that uses both drives and problems: GET /api/drives/:id/prep (see prepController.js).
+app.use('/api/drives', prepRoutes);
+
+// The DSA practice log lives under /api/problems.
+app.use('/api/problems', problemRoutes);
 
 // These two must stay last: first unknown routes, then errors.
 app.use(notFound);
