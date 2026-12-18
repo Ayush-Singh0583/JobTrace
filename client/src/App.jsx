@@ -4,6 +4,7 @@ import DrivesPage from './pages/DrivesPage'
 import DriveDetailPage from './pages/DriveDetailPage'
 import DriveFormPage from './pages/DriveFormPage'
 import EmptyState from './components/EmptyState'
+import ThemeToggle from './components/ThemeToggle'
 
 function App() {
   return (
@@ -13,15 +14,18 @@ function App() {
           <Link to="/" className="brand">
             JobTrace
           </Link>
-          <nav className="nav">
-            <NavLink to="/" end>
-              Dashboard
-            </NavLink>
-            <NavLink to="/drives" end>
-              Drives
-            </NavLink>
-            <NavLink to="/drives/new">Add drive</NavLink>
-          </nav>
+          <div className="header-right">
+            <nav className="nav">
+              <NavLink to="/" end>
+                Dashboard
+              </NavLink>
+              <NavLink to="/drives" end>
+                Drives
+              </NavLink>
+              <NavLink to="/drives/new">Add drive</NavLink>
+            </nav>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
 

@@ -78,7 +78,7 @@ function DashboardPage() {
                   <span className="stage-count">
                     {drives.filter((drive) => drive.stage === stage).length}
                   </span>
-                  <span>{formatStage(stage)}</span>
+                  <span className="stage-label">{formatStage(stage)}</span>
                 </Link>
               </li>
             ))}

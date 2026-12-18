@@ -1,16 +1,84 @@
-/* ---------- Basics ---------- */
+/* ---------- Theme colours ----------
+   Light is the default (:root). The inline script in index.html sets data-theme on <html>
+   before the page paints, and [data-theme="dark"] overrides the values below.
+   Every text colour is checked against its background for at least 4.5:1 (WCAG AA). */
 :root {
-  --text: #1f2937;
-  --muted: #6b7280;
-  --border: #d1d5db;
-  --bg: #f9fafb;
-  --surface: #ffffff;
-  --accent: #4338ca;
-  --accent-dark: #3730a3;
-  --danger: #b91c1c;
-  --danger-bg: #fef2f2;
+  color-scheme: light;
+
+  --bg: #f5efe6;
+  --surface: #fbf7f1; /* cards, header, inputs */
+  --text: #3e2c23;
+  --muted: #7a6355;
+  --border: #e0d3c2;
+  --accent: #8b5e3c;
+  --accent-hover: #6f4a2d;
+  --on-accent: #ffffff; /* text on top of the accent colour */
+
+  --danger: #a61e1e;
+  --on-danger: #ffffff;
+  --danger-bg: #fbe9e4;
+  --danger-border: #e8b9ae;
+
+  /* Stage badges: each stage has its own hue, so the word and the colour agree. */
+  --badge-default-bg: #eadfd0; /* interested */
+  --badge-default-fg: #4a372c;
+  --badge-applied-bg: #dce8f5;
+  --badge-applied-fg: #1e3f6b;
+  --badge-stage-bg: #e8dff5; /* test and interview */
+  --badge-stage-fg: #47297a;
+  --badge-offer-bg: #dcefe0;
+  --badge-offer-fg: #1f5a33;
+  --badge-rejected-bg: #f7ddda;
+  --badge-rejected-fg: #8e1f1f;
+
+  /* The 8 LPA warning is a box with a thick amber edge, so it never looks like a pill. */
+  --warn-bg: #fff1d6;
+  --warn-fg: #6b3f00;
+  --warn-border: #d9822b;
+
+  --shadow-sm: 0 1px 2px rgba(62, 44, 35, 0.08);
+  --shadow-md: 0 4px 14px rgba(62, 44, 35, 0.1);
+  --radius: 12px;
+  --radius-sm: 8px;
 }
 
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #2b1f18;
+  --surface: #3a2a20;
+  --text: #f1e4d3;
+  --muted: #c2ae9a;
+  --border: #4e3a2d;
+  --accent: #c89f7a;
+  --accent-hover: #d9b491;
+  --on-accent: #2b1f18;
+
+  --danger: #f2a99c;
+  --on-danger: #2b1f18;
+  --danger-bg: #4a2420;
+  --danger-border: #7a3a33;
+
+  --badge-default-bg: #4e3a2d;
+  --badge-default-fg: #f1e4d3;
+  --badge-applied-bg: #243b58;
+  --badge-applied-fg: #b5d2f2;
+  --badge-stage-bg: #3d2e5c;
+  --badge-stage-fg: #d9cbf5;
+  --badge-offer-bg: #20472f;
+  --badge-offer-fg: #b2e3c3;
+  --badge-rejected-bg: #5c2626;
+  --badge-rejected-fg: #f6bdb8;
+
+  --warn-bg: #4d3410;
+  --warn-fg: #ffdda3;
+  --warn-border: #e39a3b;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Basics ---------- */
 * {
   box-sizing: border-box;
 }
@@ -52,6 +120,7 @@ main.container {
 .app-header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 .header-inner {
@@ -59,12 +128,21 @@ main.container {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 56px;
+  min-height: 60px;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* The serif font is only used for the JobTrace title. */
 .brand {
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
   font-weight: 700;
-  font-size: 1.25rem;
+  font-size: 1.5rem;
+  letter-spacing: 0.01em;
   color: var(--accent);
   text-decoration: none;
 }
@@ -81,9 +159,50 @@ main.container {
   border-bottom: 2px solid transparent;
 }
 
+.nav a:hover {
+  color: var(--text);
+}
+
 .nav a.active {
   color: var(--text);
   border-bottom-color: var(--accent);
+}
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- Theme switch ripple ----------
+   While the theme changes, the browser shows two pictures of the page: the old one and
+   the new one. We turn off its default fade, keep the new picture on top, and useTheme.js
+   grows a circle that reveals it. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
 }
 
 /* ---------- Buttons ---------- */
@@ -95,7 +214,7 @@ main.container {
   text-decoration: none;
   text-align: center;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -106,11 +225,11 @@ main.container {
 
 .btn-primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-dark);
+  background: var(--accent-hover);
 }
 
 .btn-secondary {
@@ -119,9 +238,13 @@ main.container {
   border-color: var(--border);
 }
 
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
 .btn-danger {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-danger);
 }
 
 .btn-danger-outline {
@@ -141,7 +264,7 @@ main.container {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.5rem;
 }
 
 .filter {
@@ -164,7 +287,7 @@ textarea {
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .filter select {
@@ -194,7 +317,8 @@ textarea[aria-invalid='true'] {
   padding: 1rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .drive-role {
@@ -226,29 +350,29 @@ textarea[aria-invalid='true'] {
   font-size: 0.8rem;
   font-weight: 600;
   border-radius: 999px;
-  background: #e5e7eb;
-  color: #374151;
+  background: var(--badge-default-bg);
+  color: var(--badge-default-fg);
 }
 
 .badge-applied {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--badge-applied-bg);
+  color: var(--badge-applied-fg);
 }
 
 .badge-test,
 .badge-interview {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--badge-stage-bg);
+  color: var(--badge-stage-fg);
 }
 
 .badge-offer {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--badge-offer-bg);
+  color: var(--badge-offer-fg);
 }
 
 .badge-rejected {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--badge-rejected-bg);
+  color: var(--badge-rejected-fg);
 }
 
 /* ---------- Loading, error, empty ---------- */
@@ -263,8 +387,8 @@ textarea[aria-invalid='true'] {
   margin-bottom: 1rem;
   color: var(--danger);
   background: var(--danger-bg);
-  border: 1px solid #fecaca;
-  border-radius: 6px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-sm);
 }
 
 .error-box .btn {
@@ -276,7 +400,7 @@ textarea[aria-invalid='true'] {
   text-align: center;
   background: var(--surface);
   border: 1px dashed var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .empty-state p {
@@ -286,10 +410,11 @@ textarea[aria-invalid='true'] {
 
 /* ---------- Form ---------- */
 .form {
-  padding: 1rem;
+  padding: 1.25rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .form-grid {
@@ -336,12 +461,15 @@ textarea[aria-invalid='true'] {
 .dialog {
   width: min(420px, calc(100% - 2rem));
   padding: 1.25rem;
+  color: var(--text);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
 }
 
 .dialog::backdrop {
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.5);
 }
 
 .dialog p {
@@ -360,10 +488,11 @@ textarea[aria-invalid='true'] {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;
   font-size: 0.9rem;
-  color: #92400e;
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  border-radius: 6px;
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-left-width: 5px;
+  border-radius: var(--radius-sm);
 }
 
 .drive-cap {
@@ -397,19 +526,24 @@ textarea[aria-invalid='true'] {
   margin-bottom: 0.75rem;
 }
 
+/* The upcoming list is one card; each deadline is a row inside it. */
 .upcoming-list {
   list-style: none;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 0.5rem;
+  padding: 0.25rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .upcoming-item {
-  padding: 0.75rem 1rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 0.875rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.upcoming-item:last-child {
+  border-bottom: none;
 }
 
 .upcoming-company {
@@ -422,6 +556,7 @@ textarea[aria-invalid='true'] {
   font-size: 0.9rem;
 }
 
+/* One card per stage: a big number with its label underneath. */
 .stage-tiles {
   list-style: none;
   margin: 0;
@@ -435,31 +570,46 @@ textarea[aria-invalid='true'] {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 0.75rem;
+  gap: 0.25rem;
+  padding: 1.25rem 0.75rem;
   color: var(--text);
   text-decoration: none;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease,
+    border-color 150ms ease;
 }
 
 .stage-tile:hover {
   border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .stage-count {
-  font-size: 1.75rem;
+  font-size: 2.25rem;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.stage-label {
+  font-size: 0.9rem;
+  color: var(--muted);
 }
 
 /* ---------- Detail page ---------- */
 .detail-list {
   margin: 1rem 0;
-  padding: 0.5rem 1rem;
+  padding: 0.5rem 1.25rem;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
 }
 
 .detail-list > div {
@@ -467,7 +617,7 @@ textarea[aria-invalid='true'] {
   grid-template-columns: 8rem 1fr;
   gap: 0.5rem;
   padding: 0.625rem 0;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--border);
 }
 
 .detail-list > div:last-child {
@@ -516,12 +666,30 @@ textarea[aria-invalid='true'] {
 }
 
 /* ---------- Wider screens ---------- */
+@media (min-width: 480px) {
+  .stage-tiles {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 @media (min-width: 640px) {
   .form-grid {
     grid-template-columns: 1fr 1fr;
   }
+}
 
+@media (min-width: 760px) {
   .stage-tiles {
     grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-tile {
+    transition: none;
+  }
+
+  .stage-tile:hover {
+    transform: none;
   }
 }
