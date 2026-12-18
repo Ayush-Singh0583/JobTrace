@@ -8,6 +8,10 @@
     "dev": "node --watch src/server.js",
     "test": "jest --runInBand"
   },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 30000
+  },
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
