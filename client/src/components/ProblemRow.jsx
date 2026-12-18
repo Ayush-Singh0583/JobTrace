@@ -31,10 +31,22 @@ function ProblemRow({ problem, onEdit, onDelete }) {
 
       {onEdit && onDelete && (
         <div className="row-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => onEdit(problem)}>
+          {/* aria-label: with many rows, "Edit" alone does not say which problem it is for.
+              The visible word stays first in the label, so voice control ("click Edit") still works. */}
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onEdit(problem)}
+            aria-label={`Edit ${problem.title}`}
+          >
             Edit
           </button>
-          <button type="button" className="btn btn-danger-outline" onClick={() => onDelete(problem)}>
+          <button
+            type="button"
+            className="btn btn-danger-outline"
+            onClick={() => onDelete(problem)}
+            aria-label={`Delete ${problem.title}`}
+          >
             Delete
           </button>
         </div>

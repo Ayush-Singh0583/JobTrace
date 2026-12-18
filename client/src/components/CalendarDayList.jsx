@@ -8,7 +8,9 @@ import AddToCalendarLink from './AddToCalendarLink'
 //   entries  that day's entries (can be empty)
 function CalendarDayList({ dayKey, entries }) {
   return (
-    <section className="cal-day-list" aria-labelledby="cal-day-heading">
+    // aria-live="polite": when a day is picked, a screen reader announces the new list
+    // (after it finishes what it is saying) instead of staying silent.
+    <section className="cal-day-list" aria-labelledby="cal-day-heading" aria-live="polite">
       <h2 id="cal-day-heading">{formatDayLong(dayKey)}</h2>
 
       {entries.length === 0 ? (

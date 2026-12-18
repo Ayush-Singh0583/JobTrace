@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import ErrorMessage from './ErrorMessage'
 import { LEVELS, PROBLEM_STATUSES, TOPICS } from '../constants'
 import { capitalize, formatLevel, formatTopic, todayInputValue, toDateInputValue } from '../utils/format'
@@ -108,6 +108,17 @@ function ProblemForm({ problem, onSubmit, onCancel }) {
   const [notice, setNotice] = useState('') // "Logged ..." message after a successful add
   // A ref changes instantly (state does not), so two fast clicks cannot both start a save.
   const isSubmittingRef = useRef(false)
+  const titleRef = useRef(null) // the title input, so we can move the keyboard focus to it
+
+  // The page gives this form a new key for each problem being edited, so it starts fresh
+  // (mounts) every time Edit is clicked. Moving the focus to the first field then lets a
+  // keyboard or screen reader user start typing, instead of being left on the Edit button
+  // far down the page. It does nothing for the plain "log a problem" form.
+  useEffect(() => {
+    if (isEdit) {
+      titleRef.current.focus()
+    }
+  }, [isEdit])
 
   function handleChange(event) {
     const { name, value } = event.target
@@ -178,7 +189,7 @@ function ProblemForm({ problem, onSubmit, onCancel }) {
 
       <div className="form-grid">
         <FormField name="title" label="Title" error={errors.title}>
-          <input type="text" {...inputProps('title')} />
+          <input type="text" ref={titleRef} {...inputProps('title')} />
         </FormField>
 
         <FormField name="link" label="Link" error={errors.link} hint="Optional. Starts with http:// or https://">

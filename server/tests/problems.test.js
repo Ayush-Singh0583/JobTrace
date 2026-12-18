@@ -17,6 +17,15 @@ function daysFromNow(n) {
   return new Date(Date.now() + n * DAY).toISOString();
 }
 
+// A plain date "YYYY-MM-DD" for today + n days on the local calendar. This is exactly what the
+// form's date input sends. The server stores it as midnight UTC.
+function localDate(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  const pad = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 // A valid problem body. Each test passes only the fields it wants to change.
 function problemBody(overrides = {}) {
   return {
@@ -130,6 +139,27 @@ describe('Problems API: create and validation', () => {
     const nullDate = await request(app).post('/api/problems').send(problemBody({ title: 'Null date', solvedOn: null }));
     expect(nullDate.status).toBe(400);
     expect(nullDate.body.error.details.solvedOn).toBeDefined();
+  });
+
+  // Test 6 above sends full timestamps. The form sends a plain "YYYY-MM-DD", so these two
+  // check the real payload at the edge of "today". (The server's "today" is its own local day, so
+  // the "tomorrow" check holds when the server is at UTC or east of it, like India. Known
+  // limitation: in a time zone west of UTC the server accepts tomorrow's date for some hours.)
+  test('6b. a plain date for today is accepted', async () => {
+    const res = await request(app)
+      .post('/api/problems')
+      .send(problemBody({ solvedOn: localDate(0) }));
+
+    expect(res.status).toBe(201);
+  });
+
+  test('6c. a plain date for tomorrow is rejected', async () => {
+    const res = await request(app)
+      .post('/api/problems')
+      .send(problemBody({ solvedOn: localDate(1) }));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.solvedOn).toMatch(/future/i);
   });
 
   test('7. a link that does not start with http:// or https:// returns 400', async () => {

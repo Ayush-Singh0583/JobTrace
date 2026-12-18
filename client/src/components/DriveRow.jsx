@@ -46,10 +46,20 @@ function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
             {isUpdating ? 'Updating…' : 'Mark as applied'}
           </button>
         )}
-        <Link to={`/drives/${drive._id}/edit`} className="btn btn-secondary">
+        {/* aria-label: with many rows, "Edit" alone does not say which drive it is for. */}
+        <Link
+          to={`/drives/${drive._id}/edit`}
+          className="btn btn-secondary"
+          aria-label={`Edit ${drive.company}, ${drive.role}`}
+        >
           Edit
         </Link>
-        <button type="button" className="btn btn-danger-outline" onClick={() => onDelete(drive)}>
+        <button
+          type="button"
+          className="btn btn-danger-outline"
+          onClick={() => onDelete(drive)}
+          aria-label={`Delete ${drive.company}, ${drive.role}`}
+        >
           Delete
         </button>
       </div>
