@@ -341,7 +341,6 @@ Nothing is touched in those cases.
 | Drive page with prep panel | ![Drive page](docs/screenshots/drive-prep.png) |
 | Practice overview | ![Practice overview](docs/screenshots/practice-overview.png) |
 | Practice by topic | ![Practice by topic](docs/screenshots/practice-topics.png) |
-| Practice by topic | ![Practice by topic](docs/screenshots/practice-topics.png) |
 | Problem log | ![Problem log](docs/screenshots/problems.png) |
 | Dark theme | ![Dark theme](docs/screenshots/dark-theme.png) |
 
