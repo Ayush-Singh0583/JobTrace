@@ -291,6 +291,8 @@ The API goes on Render (a Web Service) and the client on Vercel (a static site).
 
 `PORT` is set by Render. In Atlas, allow Render to connect (Network Access).
 
+The file `render.yaml` in the repository root describes this service (folder, commands, free plan, health check, variable names), so in Render you can choose **New, Blueprint** and pick the repository instead of filling in the form. It holds no secrets: Render asks for `MONGO_URI` and `CLIENT_ORIGIN` on its page and generates `JWT_SECRET` itself.
+
 **Client on Vercel:** root directory `client`, framework Vite. Set `VITE_API_URL` to `<your-render-url>/api`. It is read when the app is built, so after changing it, deploy again. `client/vercel.json` sends every path to `index.html`, so refreshing on a page like `/drives` works (the routing is done in the browser).
 
 ## Tests

@@ -1,0 +1,23 @@
+# A Render "Blueprint": it describes the API service, so Render can fill in the form for you.
+# In Render choose New > Blueprint, pick this repository, and it reads this file.
+# Secrets are NOT in this file. The ones marked "sync: false" are asked for in the Render page.
+services:
+  - type: web
+    name: jobtrace-api
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    rootDir: server # the API lives in the server folder
+    buildCommand: npm install
+    startCommand: npm start # runs: node src/server.js
+    healthCheckPath: /api/health # Render checks this URL to know the server is up
+    envVars:
+      - key: NODE_ENV
+        value: production # turns on "trust proxy" (see server/src/app.js)
+      - key: MONGO_URI
+        sync: false # you type it in the Render page (the app database, not the test one)
+      - key: JWT_SECRET
+        generateValue: true # Render makes a long random value for you
+      - key: CLIENT_ORIGIN
+        sync: false # you type it in: the exact Vercel address, no slash at the end
