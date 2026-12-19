@@ -6,12 +6,15 @@ import { capConfirmText, needsCapConfirm } from '../utils/cap'
 import { formatDate, formatStage } from '../utils/format'
 import useDrive from '../hooks/useDrive'
 import AddToCalendarLink from '../components/AddToCalendarLink'
+import CampusNotice from '../components/CampusNotice'
 import CapWarning from '../components/CapWarning'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ErrorMessage from '../components/ErrorMessage'
 import PrepPanel from '../components/PrepPanel'
 import Loading from '../components/Loading'
+import SourceTag from '../components/SourceTag'
 import StageBadge from '../components/StageBadge'
+import { eligibilityText } from '../utils/campus'
 
 // Shows everything about one drive, and lets the user move it to another stage.
 function DriveDetailPage() {
@@ -68,6 +71,7 @@ function DriveDetailPage() {
   }
 
   const capText = capConfirmText(drive.company, drive.ctcLPA)
+  const isCampus = drive.source === 'campus'
 
   return (
     <section>
@@ -75,12 +79,21 @@ function DriveDetailPage() {
         <div>
           <h1>{drive.company}</h1>
           <p className="drive-role">{drive.role}</p>
+          <p className="drive-tags">
+            <SourceTag drive={drive} />
+          </p>
         </div>
         <Link to={`/drives/${drive._id}/edit`} className="btn btn-secondary">
-          Edit
+          {isCampus ? 'Edit notes' : 'Edit'}
         </Link>
       </div>
 
+      <CampusNotice drive={drive} />
+      {isCampus && (
+        <p className="card-note">
+          The details below come from the placement office and cannot be changed here. You keep the stage and your notes.
+        </p>
+      )}
       {drive.isAboveCap && <CapWarning />}
       {actionError && <ErrorMessage message={actionError} />}
 
@@ -138,6 +151,18 @@ function DriveDetailPage() {
             )}
           </dd>
         </div>
+        {isCampus && (
+          <div>
+            <dt>Who can apply</dt>
+            <dd>{eligibilityText(drive.eligibility)}</dd>
+          </div>
+        )}
+        {isCampus && drive.description && (
+          <div>
+            <dt>About this drive</dt>
+            <dd className="detail-notes">{drive.description}</dd>
+          </div>
+        )}
         <div>
           <dt>Notes</dt>
           <dd className="detail-notes">{drive.notes || 'No notes'}</dd>

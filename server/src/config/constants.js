@@ -4,6 +4,13 @@ const PLACEMENT_CAP_LPA = 8;
 // The stages a drive moves through, in order. "rejected" is the dead end.
 const STAGES = ['interested', 'applied', 'test', 'interview', 'offer', 'rejected'];
 
+// Where a drive in a student's list came from. "campus" = the placement office made it and the student
+// tracks it; "offcampus" = the student typed it in themselves.
+const DRIVE_SOURCES = ['campus', 'offcampus'];
+
+// The life of a campus drive made by the placement office. Only "published" drives are shown to students.
+const CAMPUS_STATUSES = ['draft', 'published', 'closed', 'cancelled'];
+
 // ----- DSA practice log -----
 
 // The topics a practice problem can belong to. The order matters: when two topics are
@@ -59,6 +66,8 @@ const SET_STATS_TOP_COUNT = 5;
 module.exports = {
   PLACEMENT_CAP_LPA,
   STAGES,
+  DRIVE_SOURCES,
+  CAMPUS_STATUSES,
   TOPICS,
   LEVELS,
   PROBLEM_STATUSES,

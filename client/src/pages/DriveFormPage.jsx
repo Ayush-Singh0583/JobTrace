@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { createDrive, updateDrive } from '../api/drives'
 import useDrive from '../hooks/useDrive'
+import CampusNotesForm from '../components/CampusNotesForm'
 import DriveForm from '../components/DriveForm'
 import ErrorMessage from '../components/ErrorMessage'
 import Loading from '../components/Loading'
@@ -37,6 +38,9 @@ function DriveFormPage() {
         backTo={missing ? '/drives' : undefined}
       />
     )
+  } else if (drive?.source === 'campus') {
+    // The placement office owns the details of a campus drive: only the notes can be edited.
+    content = <CampusNotesForm drive={drive} onSubmit={(data) => handleSubmit(data)} />
   } else {
     content = (
       <DriveForm
@@ -50,7 +54,7 @@ function DriveFormPage() {
   return (
     <section>
       <div className="page-header">
-        <h1>{isEdit ? 'Edit drive' : 'Add drive'}</h1>
+        <h1>{drive?.source === 'campus' ? 'Edit notes' : isEdit ? 'Edit drive' : 'Add drive'}</h1>
       </div>
       {content}
     </section>

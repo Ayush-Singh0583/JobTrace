@@ -4,6 +4,10 @@ import AdminRequire from '../../components/admin/AdminRequire'
 import AdminLayout from '../../components/admin/AdminLayout'
 import EmptyState from '../../components/EmptyState'
 import AdminLoginPage from './AdminLoginPage'
+import AdminOverviewPage from './AdminOverviewPage'
+import AdminCampusDrivesPage from './AdminCampusDrivesPage'
+import AdminNewCampusDrivePage from './AdminNewCampusDrivePage'
+import AdminCampusDrivePage from './AdminCampusDrivePage'
 import AdminSetsPage from './AdminSetsPage'
 import AdminNewSetPage from './AdminNewSetPage'
 import AdminSetPage from './AdminSetPage'
@@ -23,7 +27,11 @@ function AdminApp() {
             </AdminRequire>
           }
         >
-          <Route index element={<AdminSetsPage />} />
+          <Route index element={<AdminOverviewPage />} />
+          <Route path="drives" element={<AdminCampusDrivesPage />} />
+          <Route path="drives/new" element={<AdminNewCampusDrivePage />} />
+          <Route path="drives/:id" element={<AdminCampusDrivePage />} />
+          <Route path="sets" element={<AdminSetsPage />} />
           <Route path="sets/new" element={<AdminNewSetPage />} />
           <Route path="sets/:id" element={<AdminSetPage />} />
           <Route
@@ -31,7 +39,7 @@ function AdminApp() {
             element={
               <EmptyState title="Page not found" message="That admin page does not exist.">
                 <Link to="/admin" className="btn btn-primary">
-                  Back to problem sets
+                  Back to the overview
                 </Link>
               </EmptyState>
             }

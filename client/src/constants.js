@@ -7,6 +7,9 @@ export const STAGES = ['interested', 'applied', 'test', 'interview', 'offer', 'r
 // drives; the client needs the number to check a CTC that is still being typed in the form.
 export const PLACEMENT_CAP_LPA = 8;
 
+// Where a drive came from. "campus" = tracked from the placement office, "offcampus" = typed in by the student.
+export const DRIVE_SOURCES = ['campus', 'offcampus'];
+
 // ----- DSA practice log -----
 // Same lists as server/src/config/constants.js (copied, because the client is a separate app).
 export const TOPICS = [

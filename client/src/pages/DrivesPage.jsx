@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getDrives, deleteDrive, updateStage } from '../api/drives'
-import { STAGES } from '../constants'
+import { DRIVE_SOURCES, STAGES } from '../constants'
 import { capConfirmText, needsCapConfirm } from '../utils/cap'
 import { formatStage } from '../utils/format'
 import DriveRow from '../components/DriveRow'
@@ -16,6 +16,8 @@ function DrivesPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const urlStage = searchParams.get('stage')
   const stage = STAGES.includes(urlStage) ? urlStage : '' // '' means "all stages"
+  const urlSource = searchParams.get('source')
+  const source = DRIVE_SOURCES.includes(urlSource) ? urlSource : '' // '' means "campus and off-campus"
 
   const [drives, setDrives] = useState([])
   const [loading, setLoading] = useState(true)
@@ -35,7 +37,7 @@ function DrivesPage() {
   useEffect(() => {
     let ignore = false // becomes true if this effect is replaced before the answer arrives
 
-    getDrives(stage)
+    getDrives(stage, source)
       .then((data) => {
         if (!ignore) setDrives(data)
       })
@@ -50,14 +52,26 @@ function DrivesPage() {
     return () => {
       ignore = true
     }
-  }, [stage, reloadCount])
+  }, [stage, source, reloadCount])
 
   // Loading starts at true. Whenever we ask for the list again, we switch it back on here
   // (in the event handler), and the effect above does the actual fetch.
-  function changeStage(newStage) {
+  // Both filters live in the URL. Changing one keeps the other.
+  function changeFilters(newStage, newSource) {
     setLoading(true)
     setError('')
-    setSearchParams(newStage ? { stage: newStage } : {})
+    const params = {}
+    if (newStage) params.stage = newStage
+    if (newSource) params.source = newSource
+    setSearchParams(params)
+  }
+
+  function changeStage(newStage) {
+    changeFilters(newStage, source)
+  }
+
+  function changeSource(newSource) {
+    changeFilters(stage, newSource)
   }
 
   function retry() {
@@ -139,22 +153,22 @@ function DrivesPage() {
     content = <Loading message="Loading drives…" />
   } else if (error) {
     content = <ErrorMessage message={error} onRetry={retry} />
-  } else if (drives.length === 0 && stage) {
+  } else if (drives.length === 0 && (stage || source)) {
     content = (
-      <EmptyState
-        title={`No drives in "${formatStage(stage)}"`}
-        message="Try another stage, or show all your drives."
-      >
-        <button type="button" className="btn btn-secondary" onClick={() => changeStage('')}>
+      <EmptyState title="No drives match these filters" message="Try other filters, or show all your drives.">
+        <button type="button" className="btn btn-secondary" onClick={() => changeFilters('', '')}>
           Show all drives
         </button>
       </EmptyState>
     )
   } else if (drives.length === 0) {
     content = (
-      <EmptyState title="No drives yet" message="Add the first placement drive you want to track.">
-        <Link to="/drives/new" className="btn btn-primary">
-          Add your first drive
+      <EmptyState title="No drives yet" message="Track a drive from the placement office, or add one of your own.">
+        <Link to="/campus" className="btn btn-primary">
+          See campus drives
+        </Link>
+        <Link to="/drives/new" className="btn btn-secondary">
+          Add your own drive
         </Link>
       </EmptyState>
     )
@@ -188,16 +202,26 @@ function DrivesPage() {
         </Link>
       </div>
 
-      <div className="filter">
-        <label htmlFor="stage-filter">Stage</label>
-        <select id="stage-filter" value={stage} onChange={(event) => changeStage(event.target.value)}>
-          <option value="">All stages</option>
-          {STAGES.map((s) => (
-            <option key={s} value={s}>
-              {formatStage(s)}
-            </option>
-          ))}
-        </select>
+      <div className="filter-row">
+        <div className="filter">
+          <label htmlFor="stage-filter">Stage</label>
+          <select id="stage-filter" value={stage} onChange={(event) => changeStage(event.target.value)}>
+            <option value="">All stages</option>
+            {STAGES.map((s) => (
+              <option key={s} value={s}>
+                {formatStage(s)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="filter">
+          <label htmlFor="source-filter">Source</label>
+          <select id="source-filter" value={source} onChange={(event) => changeSource(event.target.value)}>
+            <option value="">Campus and off-campus</option>
+            <option value="campus">Campus</option>
+            <option value="offcampus">Off-campus</option>
+          </select>
+        </div>
       </div>
 
       {actionError && <ErrorMessage message={actionError} />}
@@ -206,13 +230,15 @@ function DrivesPage() {
 
       <ConfirmDialog
         open={driveToDelete !== null}
-        title="Delete this drive?"
+        title={driveToDelete?.source === 'campus' ? 'Stop tracking this drive?' : 'Delete this drive?'}
         message={
           driveToDelete
-            ? `${driveToDelete.company} – ${driveToDelete.role} will be removed. This cannot be undone.`
+            ? driveToDelete.source === 'campus'
+              ? `${driveToDelete.company} – ${driveToDelete.role} is removed from your list, with your stage and notes. The campus drive stays, and you can track it again.`
+              : `${driveToDelete.company} – ${driveToDelete.role} will be removed. This cannot be undone.`
             : ''
         }
-        confirmLabel="Delete drive"
+        confirmLabel={driveToDelete?.source === 'campus' ? 'Untrack' : 'Delete drive'}
         busy={deleting}
         error={deleteError}
         onConfirm={handleConfirmDelete}

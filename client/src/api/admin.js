@@ -11,7 +11,7 @@ export function getAdminMe() {
   return request('/admin/auth/me')
 }
 
-// Totals only: { users, sets, publishedSets }
+// Totals only: { students, publishedDrives, problemSets, applications }
 export function getOverview() {
   return request('/admin/overview')
 }
@@ -62,4 +62,38 @@ export function unpublishSet(id) {
 // Counts only: { usersAssigned, averageSolvedPercent, mostSolved, leastSolved }
 export function getSetStats(id) {
   return request(`/admin/sets/${id}/stats`)
+}
+
+// ----- Campus drives (made by the placement office) -----
+
+// archived = true lists the archived drives instead of the normal ones.
+export function listCampusDrives(archived = false) {
+  return request(`/admin/campus-drives${archived ? '?archived=true' : ''}`)
+}
+
+export function createCampusDrive(data) {
+  return request('/admin/campus-drives', { method: 'POST', body: data })
+}
+
+export function getCampusDrive(id) {
+  return request(`/admin/campus-drives/${id}`)
+}
+
+export function updateCampusDrive(id, data) {
+  return request(`/admin/campus-drives/${id}`, { method: 'PUT', body: data })
+}
+
+// Only a draft can be deleted.
+export function deleteCampusDrive(id) {
+  return request(`/admin/campus-drives/${id}`, { method: 'DELETE' })
+}
+
+// action is 'publish', 'close', 'cancel' or 'archive'. Answers the changed drive.
+export function changeCampusDriveStatus(id, action) {
+  return request(`/admin/campus-drives/${id}/${action}`, { method: 'POST' })
+}
+
+// Counts only: { studentsTracking, byStage: { interested, applied, ... }, applications }
+export function getCampusDriveStats(id) {
+  return request(`/admin/campus-drives/${id}/stats`)
 }

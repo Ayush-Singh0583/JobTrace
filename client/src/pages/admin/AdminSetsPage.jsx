@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getOverview, listSets } from '../../api/admin'
+import { listSets } from '../../api/admin'
 import EmptyState from '../../components/EmptyState'
 import ErrorMessage from '../../components/ErrorMessage'
 import Loading from '../../components/Loading'
 
-// The admin's home: totals (counts only) and the list of problem sets.
+// The list of problem sets.
 function AdminSetsPage() {
-  const [overview, setOverview] = useState(null)
   const [sets, setSets] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -15,10 +14,9 @@ function AdminSetsPage() {
 
   useEffect(() => {
     let ignore = false // stops an old answer overwriting a newer one
-    Promise.all([getOverview(), listSets()])
-      .then(([overviewData, setsData]) => {
+    listSets()
+      .then((setsData) => {
         if (ignore) return
-        setOverview(overviewData)
         setSets(setsData)
         setError('')
       })
@@ -47,24 +45,6 @@ function AdminSetsPage() {
   } else {
     content = (
       <>
-        <section className="dashboard-section">
-          <h2>Totals</h2>
-          <ul className="practice-tiles">
-            <li className="practice-tile">
-              <span className="stage-count">{overview.users}</span>
-              <span className="practice-tile-label">Users</span>
-            </li>
-            <li className="practice-tile">
-              <span className="stage-count">{overview.sets}</span>
-              <span className="practice-tile-label">Sets</span>
-            </li>
-            <li className="practice-tile">
-              <span className="stage-count">{overview.publishedSets}</span>
-              <span className="practice-tile-label">Published</span>
-            </li>
-          </ul>
-        </section>
-
         <section className="dashboard-section">
           <h2>Problem sets</h2>
           {sets.length === 0 ? (

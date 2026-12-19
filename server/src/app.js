@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const driveRoutes = require('./routes/driveRoutes');
 const problemRoutes = require('./routes/problemRoutes');
 const prepRoutes = require('./routes/prepRoutes');
+const campusDriveRoutes = require('./routes/campusDriveRoutes');
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const requireAuth = require('./middleware/requireAuth');
@@ -48,6 +49,9 @@ app.use('/api/admin', adminRoutes);
 
 // Every route in driveRoutes.js is served under /api/drives.
 app.use('/api/drives', requireAuth, driveRoutes);
+
+// What the placement office published, and "Track" (a student's own entry for a campus drive).
+app.use('/api/campus-drives', requireAuth, campusDriveRoutes);
 
 // The one route that uses both drives and problems: GET /api/drives/:id/prep (see prepController.js).
 app.use('/api/drives', requireAuth, prepRoutes);

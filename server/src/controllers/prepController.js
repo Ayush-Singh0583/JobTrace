@@ -13,15 +13,17 @@ const { daysUntil, weakestTopics } = require('../utils/prep');
 // { weakestTopics: [{ topic, score }, ...], daysToTest: 5 }. daysToTest is null when no test date is set.
 async function getDrivePrep(req, res) {
   // Both lookups are limited to the logged-in person (another person's drive is a 404).
-  const drive = await Drive.findOne({ _id: req.params.id, user: req.user._id });
+  // A tracked campus drive has its test date on the campus drive, so that is loaded too.
+  const drive = await Drive.findOne({ _id: req.params.id, user: req.user._id }).populate('campusDrive');
   if (!drive) {
     return res.status(404).json({ error: { message: 'Drive not found', details: null } });
   }
 
+  const testDate = drive.source === 'campus' ? drive.campusDrive?.testDate : drive.testDate;
   const solved = await Problem.find({ user: req.user._id, status: 'solved' });
   res.json({
     weakestTopics: weakestTopics(solved),
-    daysToTest: drive.testDate ? daysUntil(drive.testDate) : null,
+    daysToTest: testDate ? daysUntil(testDate) : null,
   });
 }
 

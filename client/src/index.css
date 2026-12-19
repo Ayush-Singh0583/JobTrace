@@ -1607,3 +1607,130 @@ textarea[aria-invalid='true'] {
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Campus drives ---------- */
+/* "Campus" / "Off-campus" tag on a drive. Theme variables only, so it follows light and dark. */
+.source-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.0625rem 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  background: var(--badge-default-bg);
+  color: var(--badge-default-fg);
+  vertical-align: middle;
+}
+
+.source-tag-campus {
+  background: var(--badge-applied-bg);
+  color: var(--badge-applied-fg);
+}
+
+.source-tag-updated {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.drive-tags {
+  margin: 0.25rem 0 0;
+}
+
+.drive-tags .source-tag:first-child {
+  margin-left: 0;
+}
+
+.drive-status-note,
+.drive-eligibility,
+.drive-description {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.drive-status-note {
+  color: var(--warn-fg);
+}
+
+/* Status of a drive made by the placement office. */
+.badge-campus-draft {
+  background: var(--badge-default-bg);
+  color: var(--badge-default-fg);
+}
+.badge-campus-published {
+  background: var(--badge-offer-bg);
+  color: var(--badge-offer-fg);
+}
+.badge-campus-closed {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+.badge-campus-cancelled {
+  background: var(--badge-rejected-bg);
+  color: var(--badge-rejected-fg);
+}
+
+.notice-warn {
+  border-left-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.notice-bad {
+  border-left-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+/* ---------- Admin sidebar layout ---------- */
+.admin-shell {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+}
+
+.admin-sidebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-top: 1rem;
+}
+
+.admin-sidebar a {
+  padding: 0.5rem 0.75rem;
+  color: var(--muted);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+
+.admin-sidebar a:hover {
+  color: var(--text);
+}
+
+.admin-sidebar a.active {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.admin-main {
+  min-width: 0; /* lets wide tables scroll inside the column instead of stretching the page */
+}
+
+@media (min-width: 800px) {
+  .admin-shell {
+    grid-template-columns: 12rem 1fr;
+    gap: 2rem;
+  }
+
+  .admin-sidebar {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-self: start;
+    position: sticky;
+    top: 1rem;
+    padding-top: 1.5rem;
+  }
+}

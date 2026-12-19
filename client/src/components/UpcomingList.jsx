@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import CapWarning from './CapWarning'
+import SourceTag from './SourceTag'
 import EmptyState from './EmptyState'
 import { daysUntil, formatDate, formatDaysLeft } from '../utils/format'
 
@@ -25,6 +26,7 @@ function UpcomingList({ drives, days }) {
               {drive.company}
             </Link>
             <span className="drive-role"> – {drive.role}</span>
+            <SourceTag drive={drive} />
           </div>
           <p className="upcoming-when">
             {formatDate(drive.applyDeadline)} · {formatDaysLeft(daysUntil(drive.applyDeadline))}

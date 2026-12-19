@@ -186,7 +186,7 @@ function AdminNewSetPage() {
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? 'Creating…' : 'Create set (draft)'}
           </button>
-          <Link to="/admin" className="btn btn-secondary">
+          <Link to="/admin/sets" className="btn btn-secondary">
             Cancel
           </Link>
         </div>

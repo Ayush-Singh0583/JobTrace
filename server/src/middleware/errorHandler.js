@@ -35,6 +35,12 @@ function errorHandler(err, req, res, next) {
         error: { message: 'You already have this problem from the set', details: null },
       });
     }
+    // Tracking the same campus drive twice (the index in models/Drive.js).
+    if (err.keyPattern && err.keyPattern.campusDrive) {
+      return res.status(409).json({
+        error: { message: 'You are already tracking this campus drive', details: null },
+      });
+    }
     // Otherwise it is the unique index on user + company + role.
     return res.status(409).json({
       error: {

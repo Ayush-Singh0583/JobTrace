@@ -2,8 +2,16 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import ThemeToggle from '../ThemeToggle'
 import { useAdminAuth } from '../../context/AdminAuthContext'
 
-// The frame around every admin page: the "JobTrace Admin" header and the page area.
+// The pages in the sidebar. "end" means Overview is active only on /admin itself.
+const SIDEBAR_LINKS = [
+  { to: '/admin', label: 'Overview', end: true },
+  { to: '/admin/drives', label: 'Campus drives' },
+  { to: '/admin/sets', label: 'Problem sets' },
+]
+
+// The frame around every admin page: the "JobTrace Admin" header, a sidebar and the page area.
 // <Outlet /> is where React Router draws the page that matches the URL.
+// On a narrow screen the sidebar becomes a row of links above the page.
 function AdminLayout() {
   const { admin, logout } = useAdminAuth()
   const navigate = useNavigate()
@@ -32,18 +40,20 @@ function AdminLayout() {
           </div>
           <ThemeToggle />
         </div>
-        <div className="subnav-bar">
-          <nav className="container subnav" aria-label="Admin pages">
-            <NavLink to="/admin" end>
-              Problem sets
-            </NavLink>
-          </nav>
-        </div>
       </header>
 
-      <main className="container">
-        <Outlet />
-      </main>
+      <div className="container admin-shell">
+        <nav className="admin-sidebar" aria-label="Admin pages">
+          {SIDEBAR_LINKS.map((link) => (
+            <NavLink key={link.to} to={link.to} end={link.end}>
+              {link.label}
+            </NavLink>
+          ))}
+        </nav>
+        <main className="admin-main">
+          <Outlet />
+        </main>
+      </div>
     </>
   )
 }

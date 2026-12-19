@@ -2,10 +2,13 @@ import { request } from './client';
 
 // One small function per API route. Pages call these and never touch fetch directly.
 
-// stage is optional. getDrives('applied') asks for /drives?stage=applied
-export function getDrives(stage) {
-  const query = stage ? `?stage=${encodeURIComponent(stage)}` : '';
-  return request(`/drives${query}`);
+// Both filters are optional. getDrives('applied', 'campus') asks for /drives?stage=applied&source=campus
+export function getDrives(stage, source) {
+  const params = new URLSearchParams();
+  if (stage) params.set('stage', stage);
+  if (source) params.set('source', source);
+  const query = params.toString();
+  return request(`/drives${query ? `?${query}` : ''}`);
 }
 
 // Drives not applied to yet, with a deadline in the next `days` days.

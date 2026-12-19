@@ -1,3 +1,4 @@
+import SourceTag from './SourceTag'
 import { Link } from 'react-router-dom'
 import { PLACEMENT_CAP_LPA } from '../constants'
 import { formatDayLong } from '../utils/format'
@@ -27,6 +28,7 @@ function CalendarDayList({ dayKey, entries }) {
                   {drive.company}
                 </Link>
                 <span className="drive-role"> – {drive.role}</span>
+                <SourceTag drive={drive} />
                 {drive.isAboveCap && <span className="cal-cap">{PLACEMENT_CAP_LPA} LPA</span>}
               </div>
               <AddToCalendarLink drive={drive} type={type} showContext />

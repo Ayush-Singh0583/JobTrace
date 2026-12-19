@@ -29,7 +29,8 @@ The app has two separate sections, switched from the header.
 ### Placements
 
 - **Dashboard:** deadlines in the next 7 days, and how many drives are at each stage.
-- **Drives with stages:** add, edit and delete drives. Each drive moves through `interested → applied → test → interview → offer`, or `rejected`. The list can be filtered by stage.
+- **Campus drives:** the placement office publishes drives. The **Campus drives** page lists them (newest first) with the deadline, CTC, the 8 LPA badge and who can apply. **Track** adds one to your Drives. The office keeps the details up to date, so a change reaches everyone who tracks it ("Updated by placement office"), and a closed or cancelled drive is clearly marked. You own only the stage and your notes. **Untrack** removes only your entry. See [Campus vs off-campus](#campus-vs-off-campus).
+- **Drives with stages:** add, edit and delete your own drives. Each drive moves through `interested → applied → test → interview → offer`, or `rejected`. Every row has a **Campus** or **Off-campus** tag, and the list can be filtered by stage and by source.
 - **8 LPA warning and confirm:** a drive at or above 8 LPA shows a warning. Moving it to "applied" asks for confirmation first.
 - **Calendar:** a month view of every apply deadline and test date. Click a day to see what is on it, click an entry to open the drive.
 - **Add to Google Calendar:** a link on the drive page and in the calendar's day list. It opens Google Calendar with the event filled in. No sign-in and no API.
@@ -114,16 +115,29 @@ JobTrace/
 | Field | Rule |
 |---|---|
 | `user` | required, the owner (set by the server from the login token) |
-| `company`, `role` | required, 2 to 80 characters. The pair must be unique for each user |
+| `company`, `role` | required, 2 to 80 characters (for off-campus drives; a tracked campus drive has none of its own). The pair must be unique for each user |
 | `ctcLPA` | optional, 0 to 100 |
 | `stipendPerMonth` | optional, 0 or more |
-| `applyDeadline` | required date |
+| `applyDeadline` | required date (off-campus drives) |
 | `testDate` | optional date |
+| `source` | `campus` (tracked from the placement office) or `offcampus` (your own), default `offcampus`. Drives saved before this field existed count as off-campus |
+| `campusDrive` | campus drives only: which `CampusDrive` this tracks. Unique for each user |
 | `stage` | one of the 6 stages, default `interested` |
 | `hasCodingTest` | true or false, default false |
 | `link` | optional, starts with `http://` or `https://` |
 | `notes` | optional, up to 500 characters |
 | `isAboveCap` | calculated, not stored: true when `ctcLPA` is 8 or more |
+
+**CampusDrive** (made by the placement office)
+
+| Field | Rule |
+|---|---|
+| `company`, `role` | required, 2 to 80 characters |
+| `ctcLPA`, `stipendPerMonth`, `applyDeadline`, `testDate`, `hasCodingTest`, `link` | the same rules as a student's drive |
+| `description` | optional, up to 2000 characters |
+| `eligibility` | `branches` (a list of names, empty = every branch) and `minCgpa` (optional, 0 to 10) |
+| `status` | `draft`, `published`, `closed` or `cancelled`, default `draft`. Students see only `published` drives |
+| `publishedAt`, `isArchived` | set by the publish and archive actions |
 
 **Problem**
 
@@ -162,13 +176,15 @@ Base path: `/api`. Every route except `/health`, `/auth/register` and `/auth/log
 | `POST /auth/register` | Create an account. Body: `{ name, email, password }` (password 8 to 72 characters). Answers `{ token, user }` | 201 | 400 validation, 409 email already used |
 | `POST /auth/login` | Body: `{ email, password }`. Answers `{ token, user }`. A wrong email and a wrong password give the same message | 200 | 400 missing field, 401 wrong email or password |
 | `GET /auth/me` | The logged-in user: `{ user }` | 200 | 401 |
-| `GET /drives?stage=` | All drives, earliest deadline first. Optional stage filter | 200 | 400 unknown stage |
+| `GET /drives?stage=&source=` | All your drives (campus and off-campus), earliest deadline first. Optional filters. A campus drive comes with the office's fields filled in, plus `campusStatus`, `officeUpdated`, `eligibility` | 200 | 400 unknown stage or source |
+| `GET /campus-drives` | The drives the placement office published, newest first. Each has `tracked`: the id of your own entry, or `null` | 200 | |
+| `POST /campus-drives/:id/track` | Start tracking a published drive. Answers your own drive entry | 201 | 400 bad id, 404 not found, draft or archived, 409 already tracking, or the drive is closed or cancelled |
 | `GET /drives/upcoming?days=7` | Drives still at `interested` with a deadline in the next N days | 200 | 400 bad `days` |
 | `GET /drives/:id` | One drive | 200 | 400 bad id, 404 not found |
-| `POST /drives` | Create a drive | 201 | 400 validation, 409 same company and role exists |
-| `PUT /drives/:id` | Change a drive | 200 | 400 bad id or validation, 404, 409 |
+| `POST /drives` | Create your own (off-campus) drive | 201 | 400 validation, 409 same company and role exists |
+| `PUT /drives/:id` | Change a drive. For a tracked campus drive only `stage` and `notes` are used | 200 | 400 bad id or validation, 404, 409 |
 | `PATCH /drives/:id/stage` | Change only the stage. Body: `{ "stage": "applied" }` | 200 | 400 bad id or stage, 404 |
-| `DELETE /drives/:id` | Delete a drive | 204 | 400 bad id, 404 |
+| `DELETE /drives/:id` | Delete a drive. For a campus drive this is "untrack": only your entry goes | 204 | 400 bad id, 404 |
 | `GET /drives/:id/prep` | Days to the test (`null` if no test date) and the 3 weakest topics. Served by `prepController` | 200 | 400 bad id, 404 |
 | `GET /problems?topic=&level=&status=&set=` | All problems, newest solved first (todo problems last, then by `number`). All filters optional. `set` is a problem set id. A problem that came from a set has `source.setId.name` | 200 | 400 unknown topic, level or status, or bad set id |
 | `GET /problems/sets` | The problem sets this user has problems from: `[{ _id, name }]` (fills the Set filter) | 200 | |
@@ -303,7 +319,9 @@ The file `render.yaml` in the repository root describes this service (folder, co
 
 ## Admin
 
-An admin publishes **problem sets** (for example the 80-question DSA sheet) to every user account. Admins and users are completely separate: different collection, different login, different token, different pages.
+The admin panel is the **placement office**. It has a sidebar with **Overview** (totals: students, published drives, problem sets, applications), **Campus drives** and **Problem sets**. Admins and students are completely separate: different collection, different login, different token, different pages.
+
+**Privacy.** An admin never sees a student's drives, stages, notes or problems. The office sees counts (for example "12 students track this drive, 3 at Applied") and nothing that says who. There is no admin route that lists students or their drives.
 
 **Making an admin.** There is no sign-up page and no API route for it. Admins are made only from the server's terminal:
 
@@ -321,6 +339,13 @@ It asks for the password twice (typed hidden, 8 to 72 characters), stores only a
 - Admin login has its own rate limit (10 tries per 15 minutes per IP) and the same message for a wrong email and a wrong password.
 - In the browser the admin token has its own key in localStorage (`jobtrace-admin-token`). A 401 on an admin call clears only that token and goes to `/admin/login`; a user on `/admin` is sent to `/admin/login`, and an admin token on a user page is not a login, so it goes to `/login`.
 - Admins see counts only: totals of users, sets and published sets, and per-set numbers. There is no route that lists users or their problems.
+
+### Campus vs off-campus
+
+- **Campus drive:** made by the office in **Campus drives**. It starts as a **draft** (students cannot see it). **Publish** makes it visible; **Close** (applications are over) or **Cancel** (called off) end it; an ended drive can then be **archived** (hidden from the office's normal list). A published drive is never deleted, because students may be tracking it: only a draft can be deleted. A published drive can still be edited, a closed or cancelled one cannot.
+- **Track:** a student's **Track** button creates their own drive entry with `source: "campus"` and a `campusDrive` pointer (one per student and campus drive). The entry stores only the student's part: the stage (starts at `interested`) and notes. The official fields (company, role, CTC, stipend, deadline, test date, coding test, link, description, eligibility) are read from the campus drive each time (`populate`), so an office change reaches every tracker at once. The server ignores any attempt to change official fields, `source` or `campusDrive` from the student's side. **Untrack** (the delete button) removes only that student's entry.
+- **Off-campus drive:** what the student adds with the existing form. `source: "offcampus"`, fully editable. Both kinds appear in the Drives list (tag and source filter), the dashboard, the upcoming list, the calendar and the test-prep panel. The 8 LPA confirm works for both. A cancelled or closed campus drive is left out of the upcoming list.
+- **Office stats for one drive** are counts only: students tracking, the number at each stage, and applications.
 
 **Problem sets.** A set has a name, a description, a list of questions (title, topic, level, and optionally #, link, companies, remarks), a Published flag and an "auto-assign to new users" flag. In `/admin` you can make a set from a CSV file (same sheet columns as the user import; the Done column is ignored; a preview shows what was found and which rows cannot be used), edit its details, add, edit and remove questions, publish, unpublish, and delete it. A set can only be deleted when it is not published.
 
@@ -342,7 +367,12 @@ It asks for the password twice (typed hidden, 8 to 72 characters), stores only a
 |---|---|
 | `POST /auth/login` | `{ email, password }` gives `{ token, admin }`. 401 for a wrong email or password, 429 when limited |
 | `GET /auth/me` | The logged-in admin |
-| `GET /overview` | `{ users, sets, publishedSets }` |
+| `GET /overview` | `{ students, publishedDrives, problemSets, applications }` |
+| `GET /campus-drives?archived=` | Campus drives, newest first, each with `studentsTracking`. Archived ones only with `archived=true` |
+| `POST /campus-drives` | Make a drive (always a draft). 400 for rule errors |
+| `GET`, `PUT`, `DELETE /campus-drives/:id` | View; change (draft or published only, 409 otherwise); delete (drafts only, 409 otherwise) |
+| `POST /campus-drives/:id/publish`, `/close`, `/cancel`, `/archive` | Change the status. 409 when the drive is not in the right status (publish: draft; close and cancel: published; archive: closed or cancelled) |
+| `GET /campus-drives/:id/stats` | Counts only: `{ studentsTracking, byStage, applications }` |
 | `GET /sets`, `POST /sets` | List sets (with `itemCount`). Create from `{ name, description, autoAssignNewUsers, items }`; answers `{ set, errors: [{ row, message }] }` and leaves out bad rows. 409 if the name exists |
 | `GET /sets/:id`, `PUT /sets/:id`, `DELETE /sets/:id` | View (with `usersTotal`), change name, description or auto-assign, delete (409 if still published) |
 | `POST /sets/:id/items`, `PUT` and `DELETE /sets/:id/items/:itemId` | Add, change, remove a question (409 for a repeated title) |
@@ -356,11 +386,12 @@ cd server
 npm test
 ```
 
-12 test suites, 131 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
+13 test suites, 153 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
 | `adminAuth.test.js` | admin login (no hash in the answer, `aud` claim), the same 401 for a wrong email and a wrong password, `/me`, no admin register route, a user token is refused on admin routes and an admin token on user routes, forged and wrong-audience tokens, every admin route answers 401 without a token |
+| `campusDrives.test.js` | making and running a campus drive (rules, draft, publish, close, cancel, archive, delete only drafts), the student list and Track (twice does not duplicate, a student cannot change official fields, office changes and closing reach trackers, untrack removes only your entry, off-campus drives and the source filter, old drives without a source), and privacy (the stats hold no ids, names or notes; no admin route lists students; user and admin tokens cannot cross over) |
 | `problemSets.test.js` | create a set (bad rows reported by row number, duplicate name 409), item add, edit and remove, publish (todo problems with `source`, publishing twice adds nothing, republish adds only new items, user progress survives, same-title skip), auto-assign for new accounts, unpublish, delete only when unpublished, counts-only statistics, the user side (set name, `/problems/sets`, `?set=` filter, `source` cannot be forged) |
 | `dbGuard.test.js` | the rule that stops `seed:demo` and `create:admin` from running on a database whose name does not end in `_dev` (name read from the connection string, refused without `--allow-live`, allowed with it). It never connects to a database |
 | `rateLimit.test.js` | a limiter built with a limit of 2 answers the 3rd request with 429 in our error shape; the normal limiter is switched off when `NODE_ENV` is "test" so the other tests can log in freely; `trust proxy` is on only in production |

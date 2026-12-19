@@ -54,16 +54,6 @@ function titleKey(title) {
   return String(title).trim().toLowerCase();
 }
 
-// GET /api/admin/overview -> totals only: { users, sets, publishedSets }
-async function getOverview(req, res) {
-  const [users, sets, publishedSets] = await Promise.all([
-    User.countDocuments(),
-    ProblemSet.countDocuments(),
-    ProblemSet.countDocuments({ isPublished: true }),
-  ]);
-  res.json({ users, sets, publishedSets });
-}
-
 // GET /api/admin/sets -> every set, without its items (just how many it has)
 async function listSets(req, res) {
   const sets = await ProblemSet.aggregate([
@@ -325,7 +315,6 @@ async function getSetStats(req, res) {
 }
 
 module.exports = {
-  getOverview,
   listSets,
   createSet,
   getSet,

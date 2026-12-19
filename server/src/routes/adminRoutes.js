@@ -3,6 +3,7 @@ const requireAdmin = require('../middleware/requireAdmin');
 const createAuthLimiter = require('../middleware/authLimiter');
 const { adminLogin, adminMe } = require('../controllers/adminAuthController');
 const sets = require('../controllers/adminSetController');
+const campus = require('../controllers/adminCampusDriveController');
 
 const router = express.Router();
 
@@ -13,7 +14,19 @@ router.get('/auth/me', requireAdmin, adminMe);
 // Everything below needs an ADMIN token. (A user token gets 401 here.)
 router.use(requireAdmin);
 
-router.get('/overview', sets.getOverview);
+router.get('/overview', campus.getOverview);
+
+router.get('/campus-drives', campus.listCampusDrives);
+router.post('/campus-drives', campus.createCampusDrive);
+router.get('/campus-drives/:id', campus.getCampusDrive);
+router.put('/campus-drives/:id', campus.updateCampusDrive);
+router.delete('/campus-drives/:id', campus.deleteCampusDrive);
+router.post('/campus-drives/:id/publish', campus.publishCampusDrive);
+router.post('/campus-drives/:id/close', campus.closeCampusDrive);
+router.post('/campus-drives/:id/cancel', campus.cancelCampusDrive);
+router.post('/campus-drives/:id/archive', campus.archiveCampusDrive);
+router.get('/campus-drives/:id/stats', campus.getCampusDriveStats);
+
 router.get('/sets', sets.listSets);
 router.post('/sets', sets.createSet);
 router.get('/sets/:id', sets.getSet);

@@ -171,14 +171,14 @@ function AdminSetPage() {
     setDialogError('')
     const ok = await runGuarded(() => deleteSet(id), setDialogError)
     setDialogBusy(false)
-    if (ok) navigate('/admin', { replace: true })
+    if (ok) navigate('/admin/sets', { replace: true })
   }
 
   if (loading) return <Loading />
   if (error) {
     return (
       <div>
-        <ErrorMessage message={error} onRetry={missing ? undefined : () => { setLoading(true); reload() }} backTo={missing ? '/admin' : undefined} />
+        <ErrorMessage message={error} onRetry={missing ? undefined : () => { setLoading(true); reload() }} backTo={missing ? '/admin/sets' : undefined} />
       </div>
     )
   }
@@ -186,7 +186,7 @@ function AdminSetPage() {
   return (
     <div>
       <p>
-        <Link to="/admin">← Back to problem sets</Link>
+        <Link to="/admin/sets">← Back to problem sets</Link>
       </p>
       <div className="page-header">
         <h1>

@@ -333,7 +333,7 @@ describe('stats (counts only)', () => {
     expect(stats.body).toMatchObject({ usersAssigned: 0, averageSolvedPercent: 0 });
 
     const overview = await admin.api.get('/api/admin/overview');
-    expect(overview.body).toEqual({ users: 1, sets: 1, publishedSets: 0 });
+    expect(overview.body).toEqual({ students: 1, publishedDrives: 0, problemSets: 1, applications: 0 });
   });
 });
 

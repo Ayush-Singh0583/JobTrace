@@ -1,13 +1,16 @@
 import { Link } from 'react-router-dom'
 import StageBadge from './StageBadge'
+import SourceTag from './SourceTag'
 import CapWarning from './CapWarning'
 import { formatDate } from '../utils/format'
+import { campusStatusMessage } from '../utils/campus'
 
 // One drive in the list. The page gives us the drive and functions to call on a click:
 //   onDelete(drive)       Delete was clicked
 //   onMarkApplied(drive)  "Mark as applied" was clicked
 //   isUpdating            true while that stage change is being saved
 function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
+  const isCampus = drive.source === 'campus'
   return (
     <li className="drive-row">
       <div className="drive-main">
@@ -15,6 +18,13 @@ function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
           <Link to={`/drives/${drive._id}`}>{drive.company}</Link>
         </h2>
         <p className="drive-role">{drive.role}</p>
+        <p className="drive-tags">
+          <SourceTag drive={drive} />
+          {drive.officeUpdated && <span className="source-tag source-tag-updated">Updated by placement office</span>}
+        </p>
+        {isCampus && campusStatusMessage(drive.campusStatus) && (
+          <p className="drive-status-note">{campusStatusMessage(drive.campusStatus)}</p>
+        )}
       </div>
 
       <StageBadge stage={drive.stage} />
@@ -50,17 +60,17 @@ function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
         <Link
           to={`/drives/${drive._id}/edit`}
           className="btn btn-secondary"
-          aria-label={`Edit ${drive.company}, ${drive.role}`}
+          aria-label={`${isCampus ? 'Edit notes for' : 'Edit'} ${drive.company}, ${drive.role}`}
         >
-          Edit
+          {isCampus ? 'Edit notes' : 'Edit'}
         </Link>
         <button
           type="button"
           className="btn btn-danger-outline"
           onClick={() => onDelete(drive)}
-          aria-label={`Delete ${drive.company}, ${drive.role}`}
+          aria-label={`${isCampus ? 'Untrack' : 'Delete'} ${drive.company}, ${drive.role}`}
         >
-          Delete
+          {isCampus ? 'Untrack' : 'Delete'}
         </button>
       </div>
     </li>
