@@ -35,3 +35,29 @@ describe('login and register rate limit', () => {
     }
   });
 });
+
+describe('trust proxy', () => {
+  // app.js reads NODE_ENV when it is first loaded, so each case loads a fresh copy of it.
+  function loadAppWith(nodeEnv) {
+    const before = process.env.NODE_ENV;
+    process.env.NODE_ENV = nodeEnv;
+    try {
+      let app;
+      jest.isolateModules(() => {
+        app = require('../src/app');
+      });
+      return app;
+    } finally {
+      process.env.NODE_ENV = before;
+    }
+  }
+
+  test('4. trust proxy is on in production, so the limiter sees the real visitor address', () => {
+    expect(loadAppWith('production').get('trust proxy')).toBe(1);
+  });
+
+  test('5. trust proxy is off everywhere else (no proxy on your own computer)', () => {
+    expect(loadAppWith('test').get('trust proxy')).toBeFalsy();
+    expect(loadAppWith('development').get('trust proxy')).toBeFalsy();
+  });
+});

@@ -2,6 +2,16 @@
 
 A placement drive tracker that warns about drives at or above 8 LPA, with a DSA practice log next to it.
 
+## Live demo
+
+- **App:** `<your-vercel-url>`
+- **API:** `<your-render-url>/api` (health check: `<your-render-url>/api/health`)
+- **Demo login:** `demo@jobtrace.local` / `demo12345`
+
+The API runs on a free Render server. After a quiet period it goes to sleep, so **the first request can take about a minute** while it wakes up. If the login seems stuck, wait a minute and try again.
+
+The demo login exists only if `npm run seed:demo` was run against the live database. You can always create your own account with Register.
+
 ## The problem
 
 Placement drives arrive by mail. Each one has its own deadline, test date and package, and they are easy to lose in an inbox.
@@ -266,6 +276,23 @@ How it works:
 
 Importing the same file twice is safe: the second time everything is skipped.
 
+## Deploying
+
+The API goes on Render (a Web Service) and the client on Vercel (a static site). The database stays on Atlas.
+
+**Server on Render:** root directory `server`, build command `npm install`, start command `npm start` (it runs `node src/server.js`). Environment variables:
+
+| Variable | Value |
+|---|---|
+| `NODE_ENV` | `production`. This turns on `trust proxy`, so the login rate limit sees each visitor's real IP address instead of Render's |
+| `MONGO_URI` | the connection string of the app's database |
+| `JWT_SECRET` | a long random text |
+| `CLIENT_ORIGIN` | the exact address of the Vercel app, for example `https://jobtrace.vercel.app` (no slash at the end) |
+
+`PORT` is set by Render. In Atlas, allow Render to connect (Network Access).
+
+**Client on Vercel:** root directory `client`, framework Vite. Set `VITE_API_URL` to `<your-render-url>/api`. It is read when the app is built, so after changing it, deploy again. `client/vercel.json` sends every path to `index.html`, so refreshing on a page like `/drives` works (the routing is done in the browser).
+
 ## Tests
 
 ```bash
@@ -273,11 +300,11 @@ cd server
 npm test
 ```
 
-9 test suites, 93 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
+9 test suites, 95 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
-| `rateLimit.test.js` | a limiter built with a limit of 2 answers the 3rd request with 429 in our error shape; the normal limiter is switched off when `NODE_ENV` is "test" so the other tests can log in freely |
+| `rateLimit.test.js` | a limiter built with a limit of 2 answers the 3rd request with 429 in our error shape; the normal limiter is switched off when `NODE_ENV` is "test" so the other tests can log in freely; `trust proxy` is on only in production |
 | `auth.test.js` | register (valid, lower-cased email, each validation message, duplicate 409, no password hash in any response), login (wrong password and wrong email give the same 401), `/me`, every private route answers 401 without a token, and user A cannot read, edit or delete user B's drives or problems (404), including the stats, the import and the prep route |
 | `drives.test.js` | health check, create and validation, duplicate (409), bad and unknown ids, update validators, stage change, delete, the upcoming list, the 8 LPA flag, the unknown-route 404 |
 | `problems.test.js` | create and every validation rule (including a plain date for today and tomorrow), empty optional fields, list order and filters, update, delete, the stats; todo problems (no date), `number`, `companies` and `notes`, the status filter, the Done route (`PATCH /problems/:id/status`), and the stats totals that include todo |

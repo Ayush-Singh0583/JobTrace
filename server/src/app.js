@@ -12,6 +12,15 @@ const errorHandler = require('./middleware/errorHandler');
 // This file only builds the app. It does not call listen(), so tests can import it.
 const app = express();
 
+// On a host like Render the app sits behind the host's proxy, so every request seems to come from
+// the proxy's address. "trust proxy 1" tells Express to believe the first proxy and read the real
+// visitor address from the X-Forwarded-For header. The login rate limiter counts per address, so
+// without this all visitors would share one count. Only in production: on your own computer there
+// is no proxy, and trusting the header would let anyone fake their address.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 // Allow the React app to call this API from the browser.
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173' }));
 
