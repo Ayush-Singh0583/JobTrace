@@ -42,6 +42,10 @@ const PROBLEM_STATUSES = ['solved', 'attempted', 'todo'];
 // The most rows one CSV import may send in a single request.
 const MAX_IMPORT_ROWS = 500;
 
+// Login and register: at most this many tries from one IP address in one window (see middleware/authLimiter.js).
+const AUTH_RATE_LIMIT_MAX = 10;
+const AUTH_RATE_LIMIT_WINDOW_MINUTES = 15;
+
 module.exports = {
   PLACEMENT_CAP_LPA,
   STAGES,
@@ -49,4 +53,6 @@ module.exports = {
   LEVELS,
   PROBLEM_STATUSES,
   MAX_IMPORT_ROWS,
+  AUTH_RATE_LIMIT_MAX,
+  AUTH_RATE_LIMIT_WINDOW_MINUTES,
 };

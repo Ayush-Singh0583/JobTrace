@@ -273,10 +273,11 @@ cd server
 npm test
 ```
 
-8 test suites, 90 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
+9 test suites, 93 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
+| `rateLimit.test.js` | a limiter built with a limit of 2 answers the 3rd request with 429 in our error shape; the normal limiter is switched off when `NODE_ENV` is "test" so the other tests can log in freely |
 | `auth.test.js` | register (valid, lower-cased email, each validation message, duplicate 409, no password hash in any response), login (wrong password and wrong email give the same 401), `/me`, every private route answers 401 without a token, and user A cannot read, edit or delete user B's drives or problems (404), including the stats, the import and the prep route |
 | `drives.test.js` | health check, create and validation, duplicate (409), bad and unknown ids, update validators, stage change, delete, the upcoming list, the 8 LPA flag, the unknown-route 404 |
 | `problems.test.js` | create and every validation rule (including a plain date for today and tomorrow), empty optional fields, list order and filters, update, delete, the stats; todo problems (no date), `number`, `companies` and `notes`, the status filter, the Done route (`PATCH /problems/:id/status`), and the stats totals that include todo |
@@ -395,6 +396,7 @@ Every error has the same shape, so the client handles them in one place:
 | No token, or a bad or expired one | 401 |
 | Unknown URL | 404 |
 | Same company and role already exists for you, or the email is already registered | 409 |
+| More than 10 login tries, or 10 register tries, from one IP address in 15 minutes (`express-rate-limit`, numbers in `config/constants.js`). Each of the two routes has its own count. The message is "Too many attempts. Try again in a few minutes." | 429 |
 | Anything unexpected | 500, with a plain message and no stack trace |
 
 **Client.**
@@ -409,7 +411,7 @@ Every error has the same shape, so the client handles them in one place:
 ## Known limitations
 
 - **The token is kept in localStorage.** Any script that runs on the page (an XSS bug) could read it. An httpOnly cookie would be safer, but needs CSRF protection and more setup.
-- **No rate limiting on login.** Someone could try many passwords in a row.
+- **The login limit is per IP address and kept in the server's memory.** It starts again when the server restarts, and several servers would each count on their own. Behind a proxy or host, Express needs `trust proxy` set, or every visitor looks like the same address. Only login and register are limited, not the other routes.
 - **No password reset.** A forgotten password cannot be recovered, and an email cannot be changed.
 - **A token stays valid for 7 days** and cannot be cancelled early. Log out only forgets it in the browser.
 - **Pages are cut in the browser.** The Problems table shows 20 rows per page, but the server still sends the whole list, and the practice overview and the stats load all problems into memory. The drives list has no pages.
@@ -429,7 +431,7 @@ Every error has the same shape, so the client handles them in one place:
 
 ## Future work
 
-- **Safer login:** rate limiting, password reset by email, and an httpOnly cookie instead of localStorage.
+- **Safer login:** password reset by email, and an httpOnly cookie instead of localStorage.
 - **Deployment:** API on a host such as Render, client on Netlify or Vercel, database already on Atlas.
 - **Deadline reminders** a day before a deadline or test.
 - **Auto-detecting drives from placement emails** (Gmail API with OAuth), shown as suggestions to confirm.
