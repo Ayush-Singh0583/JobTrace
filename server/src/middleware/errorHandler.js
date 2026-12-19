@@ -21,8 +21,15 @@ function errorHandler(err, req, res, next) {
     });
   }
 
-  // Duplicate key (error code 11000): the unique index on company + role was hit.
+  // Duplicate key (error code 11000): a unique index was hit. keyPattern says which one.
   if (err.code === 11000) {
+    // Two people registering the same email at the same moment (register checks first, this is the backstop).
+    if (err.keyPattern && err.keyPattern.email) {
+      return res.status(409).json({
+        error: { message: 'An account with this email already exists', details: null },
+      });
+    }
+    // Otherwise it is the unique index on user + company + role.
     return res.status(409).json({
       error: {
         message: 'A drive with this company and role already exists',

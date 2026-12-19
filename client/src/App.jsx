@@ -1,4 +1,4 @@
-import { Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import DashboardPage from './pages/DashboardPage'
 import DrivesPage from './pages/DrivesPage'
 import CalendarPage from './pages/CalendarPage'
@@ -8,6 +8,10 @@ import PracticePage from './pages/PracticePage'
 import ProblemsPage from './pages/ProblemsPage'
 import EmptyState from './components/EmptyState'
 import ThemeToggle from './components/ThemeToggle'
+import RequireAuth from './components/RequireAuth'
+import LoginPage from './pages/LoginPage'
+import RegisterPage from './pages/RegisterPage'
+import { AuthProvider, useAuth } from './context/AuthContext'
 
 // The app has two separate sections. The header shows a switch between them, and under it
 // only the pages of the section you are in.
@@ -34,8 +38,11 @@ const SECTIONS = [
   },
 ]
 
-function App() {
+// Everything you see when logged in: the header and all the pages.
+function AppLayout() {
   const { pathname } = useLocation()
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
   // Every URL that starts with /practice belongs to Practice. Everything else is Placements.
   const current = pathname.startsWith('/practice') ? SECTIONS[1] : SECTIONS[0]
 
@@ -60,6 +67,22 @@ function App() {
               </Link>
             ))}
           </nav>
+
+          <div className="header-user">
+            <span className="user-name" title={user.email}>
+              {user.name}
+            </span>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                logout()
+                navigate('/login')
+              }}
+            >
+              Log out
+            </button>
+          </div>
 
           <ThemeToggle />
         </div>
@@ -103,6 +126,44 @@ function App() {
         </Routes>
       </main>
     </>
+  )
+}
+
+// The login and register pages have a small header of their own: no sections yet, you are not in.
+function AuthShell({ children }) {
+  return (
+    <>
+      <header className="app-header">
+        <div className="container header-inner">
+          <Link to="/" className="brand">
+            JobTrace
+          </Link>
+          <div className="header-user" />
+          <ThemeToggle />
+        </div>
+      </header>
+      <main className="container">{children}</main>
+    </>
+  )
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<AuthShell><LoginPage /></AuthShell>} />
+        <Route path="/register" element={<AuthShell><RegisterPage /></AuthShell>} />
+        {/* Every other URL is private: RequireAuth sends you to /login if you are not logged in. */}
+        <Route
+          path="/*"
+          element={
+            <RequireAuth>
+              <AppLayout />
+            </RequireAuth>
+          }
+        />
+      </Routes>
+    </AuthProvider>
   )
 }
 

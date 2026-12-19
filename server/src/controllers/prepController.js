@@ -12,12 +12,13 @@ const { daysUntil, weakestTopics } = require('../utils/prep');
 // GET /api/drives/:id/prep -> what to practise before this drive's test.
 // { weakestTopics: [{ topic, score }, ...], daysToTest: 5 }. daysToTest is null when no test date is set.
 async function getDrivePrep(req, res) {
-  const drive = await Drive.findById(req.params.id);
+  // Both lookups are limited to the logged-in person (another person's drive is a 404).
+  const drive = await Drive.findOne({ _id: req.params.id, user: req.user._id });
   if (!drive) {
     return res.status(404).json({ error: { message: 'Drive not found', details: null } });
   }
 
-  const solved = await Problem.find({ status: 'solved' });
+  const solved = await Problem.find({ user: req.user._id, status: 'solved' });
   res.json({
     weakestTopics: weakestTopics(solved),
     daysToTest: drive.testDate ? daysUntil(drive.testDate) : null,

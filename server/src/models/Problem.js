@@ -24,6 +24,13 @@ function defaultDate() {
 // when a rule is broken (same idea as models/Drive.js).
 const problemSchema = new mongoose.Schema(
   {
+    // Whose problem this is. Every query in problemController filters by it.
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'User is required'],
+      index: true,
+    },
     title: {
       type: String,
       required: [true, 'Title is required'],

@@ -4,6 +4,8 @@ const mongoose = require('mongoose');
 const driveRoutes = require('./routes/driveRoutes');
 const problemRoutes = require('./routes/problemRoutes');
 const prepRoutes = require('./routes/prepRoutes');
+const authRoutes = require('./routes/authRoutes');
+const requireAuth = require('./middleware/requireAuth');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -24,14 +26,20 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', db: dbConnected ? 'connected' : 'disconnected' });
 });
 
+// Register, login and "who am I". Open to everyone, except /me (it checks the token itself).
+app.use('/api/auth', authRoutes);
+
+// Everything below is private. requireAuth runs first: without a good token the request stops
+// there with a 401, and with one, req.user is the logged-in person.
+
 // Every route in driveRoutes.js is served under /api/drives.
-app.use('/api/drives', driveRoutes);
+app.use('/api/drives', requireAuth, driveRoutes);
 
 // The one route that uses both drives and problems: GET /api/drives/:id/prep (see prepController.js).
-app.use('/api/drives', prepRoutes);
+app.use('/api/drives', requireAuth, prepRoutes);
 
 // The DSA practice log lives under /api/problems.
-app.use('/api/problems', problemRoutes);
+app.use('/api/problems', requireAuth, problemRoutes);
 
 // These two must stay last: first unknown routes, then errors.
 app.use(notFound);

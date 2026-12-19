@@ -1,6 +1,6 @@
-const request = require('supertest');
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
+const { loginAs } = require('./authHelper');
 
 // Safety first: this throws (and Jest stops) if the test database is missing or
 // could be the real one. It runs before anything connects to a database.
@@ -9,6 +9,11 @@ const testUri = getTestUri();
 // Only app.js is imported, never server.js, so no real server is started.
 // Supertest talks to the app directly in memory.
 const app = require('../src/app');
+const User = require('../src/models/User');
+
+// The logged-in test user and an api object that sends their token (see authHelper.js). A fresh one per test.
+let api;
+let testUser;
 const Drive = require('../src/models/Drive');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -30,7 +35,7 @@ function driveBody(overrides = {}) {
 
 // Creates a drive through the API and returns the saved drive.
 async function createDrive(overrides) {
-  const res = await request(app).post('/api/drives').send(driveBody(overrides));
+  const res = await api.post('/api/drives').send(driveBody(overrides));
   expect(res.status).toBe(201);
   return res.body;
 }
@@ -43,7 +48,12 @@ beforeAll(async () => {
 });
 
 // Every test starts with an empty drives collection, so tests cannot affect each other.
+beforeEach(async () => {
+  ({ api, user: testUser } = await loginAs(app));
+});
+
 afterEach(async () => {
+  await User.deleteMany({});
   await Drive.deleteMany({});
 });
 
@@ -56,14 +66,14 @@ afterAll(async () => {
 
 describe('JobTrace API', () => {
   test('1. GET /api/health returns 200 and says the database is connected', async () => {
-    const res = await request(app).get('/api/health');
+    const res = await api.get('/api/health');
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ok', db: 'connected' });
   });
 
   test('2. POST a valid drive returns 201 and trims the company', async () => {
-    const res = await request(app)
+    const res = await api
       .post('/api/drives')
       .send(driveBody({ company: '  Acme Corp  ', role: '  SDE Intern  ' }));
 
@@ -75,7 +85,7 @@ describe('JobTrace API', () => {
   });
 
   test('3. POST without a company returns 400 with details.company', async () => {
-    const res = await request(app)
+    const res = await api
       .post('/api/drives')
       .send({ role: 'SDE Intern', applyDeadline: daysFromNow(10) });
 
@@ -85,15 +95,15 @@ describe('JobTrace API', () => {
   });
 
   test('4. POST a negative ctcLPA returns 400', async () => {
-    const res = await request(app).post('/api/drives').send(driveBody({ ctcLPA: -1 }));
+    const res = await api.post('/api/drives').send(driveBody({ ctcLPA: -1 }));
 
     expect(res.status).toBe(400);
     expect(res.body.error.details.ctcLPA).toBe('CTC cannot be negative');
   });
 
   test('5. POST the same company and role twice returns 409', async () => {
-    const first = await request(app).post('/api/drives').send(driveBody());
-    const second = await request(app).post('/api/drives').send(driveBody());
+    const first = await api.post('/api/drives').send(driveBody());
+    const second = await api.post('/api/drives').send(driveBody());
 
     expect(first.status).toBe(201);
     expect(second.status).toBe(409);
@@ -101,12 +111,12 @@ describe('JobTrace API', () => {
   });
 
   test('6. GET a malformed id returns 400, a valid but unknown id returns 404', async () => {
-    const bad = await request(app).get('/api/drives/abc');
+    const bad = await api.get('/api/drives/abc');
     expect(bad.status).toBe(400);
     expect(bad.body.error.message).toEqual(expect.any(String));
 
     const unknownId = new mongoose.Types.ObjectId().toString();
-    const missing = await request(app).get(`/api/drives/${unknownId}`);
+    const missing = await api.get(`/api/drives/${unknownId}`);
     expect(missing.status).toBe(404);
     expect(missing.body.error.message).toBe('Drive not found');
   });
@@ -114,13 +124,13 @@ describe('JobTrace API', () => {
   test('7. PUT with stage "hired" returns 400 (update validators run)', async () => {
     const drive = await createDrive();
 
-    const res = await request(app).put(`/api/drives/${drive._id}`).send({ stage: 'hired' });
+    const res = await api.put(`/api/drives/${drive._id}`).send({ stage: 'hired' });
 
     expect(res.status).toBe(400);
     expect(res.body.error.details.stage).toMatch(/Stage must be one of/);
 
     // The bad update must not have been saved.
-    const after = await request(app).get(`/api/drives/${drive._id}`);
+    const after = await api.get(`/api/drives/${drive._id}`);
     expect(after.body.stage).toBe('interested');
   });
 
@@ -128,29 +138,29 @@ describe('JobTrace API', () => {
     const drive = await createDrive();
     const url = `/api/drives/${drive._id}/stage`;
 
-    const ok = await request(app).patch(url).send({ stage: 'applied' });
+    const ok = await api.patch(url).send({ stage: 'applied' });
     expect(ok.status).toBe(200);
     expect(ok.body.stage).toBe('applied');
 
-    const missing = await request(app).patch(url).send({});
+    const missing = await api.patch(url).send({});
     expect(missing.status).toBe(400);
 
-    const invalid = await request(app).patch(url).send({ stage: 'hired' });
+    const invalid = await api.patch(url).send({ stage: 'hired' });
     expect(invalid.status).toBe(400);
 
     // The rejected requests must not have changed the stage.
-    const after = await request(app).get(`/api/drives/${drive._id}`);
+    const after = await api.get(`/api/drives/${drive._id}`);
     expect(after.body.stage).toBe('applied');
   });
 
   test('9. DELETE returns 204, then GET the same id returns 404', async () => {
     const drive = await createDrive();
 
-    const deleted = await request(app).delete(`/api/drives/${drive._id}`);
+    const deleted = await api.delete(`/api/drives/${drive._id}`);
     expect(deleted.status).toBe(204);
     expect(deleted.body).toEqual({}); // no body on 204
 
-    const after = await request(app).get(`/api/drives/${drive._id}`);
+    const after = await api.get(`/api/drives/${drive._id}`);
     expect(after.status).toBe(404);
   });
 
@@ -160,7 +170,7 @@ describe('JobTrace API', () => {
     await createDrive({ company: 'Already Applied', applyDeadline: daysFromNow(3), stage: 'applied' });
     await createDrive({ company: 'Past Deadline', applyDeadline: daysFromNow(-2) });
 
-    const res = await request(app).get('/api/drives/upcoming');
+    const res = await api.get('/api/drives/upcoming');
 
     expect(res.status).toBe(200);
     const companies = res.body.map((drive) => drive.company);
@@ -177,12 +187,12 @@ describe('JobTrace API', () => {
     expect(noCtc.isAboveCap).toBe(false);
 
     // It is also there when the drive is read back from the database.
-    const fetched = await request(app).get(`/api/drives/${atCap._id}`);
+    const fetched = await api.get(`/api/drives/${atCap._id}`);
     expect(fetched.body.isAboveCap).toBe(true);
   });
 
   test('12. an unknown route returns 404 in the standard error shape', async () => {
-    const res = await request(app).get('/api/does-not-exist');
+    const res = await api.get('/api/does-not-exist');
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({

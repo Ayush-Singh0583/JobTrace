@@ -1,9 +1,13 @@
 // Fills the database with MADE-UP demo data, so the app has something to show (for example
 // when taking screenshots). Run it with:  npm run seed:demo
 //
+// It creates a demo user and gives that user the demo data. Log in with:
+//   demo@jobtrace.local  /  demo12345
+//
 // WARNING: it first DELETES every drive and every problem in the database named by MONGO_URI
-// in server/.env, then adds the demo data. Do not run it on a database that has real entries.
-// (It never touches MONGO_URI_TEST, and it does not drop the database, only these two collections.)
+// in server/.env (whoever owns them), and the old demo user, then adds the demo data. Do not run it
+// on a database that has real entries. (It never touches MONGO_URI_TEST, it does not drop the
+// database, and other users' accounts are kept.)
 //
 // Every company is fictional and every date is worked out from today, so the data always looks
 // current: deadlines fall in the next 3 weeks, and problems were solved over the last 2 weeks.
@@ -12,6 +16,11 @@ const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 const Drive = require('../src/models/Drive');
 const Problem = require('../src/models/Problem');
+const User = require('../src/models/User');
+const bcrypt = require('bcryptjs');
+
+const DEMO_EMAIL = 'demo@jobtrace.local';
+const DEMO_PASSWORD = 'demo12345';
 
 dotenv.config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
@@ -152,11 +161,21 @@ async function seed() {
   // Clear first, then fill. insertMany runs the model's validation rules, so bad demo data would throw.
   const removedDrives = await Drive.deleteMany({});
   const removedProblems = await Problem.deleteMany({});
+  await User.deleteOne({ email: DEMO_EMAIL });
   console.log(`Removed ${removedDrives.deletedCount} drives and ${removedProblems.deletedCount} problems.`);
 
-  await Drive.insertMany(drives);
-  await Problem.insertMany(allProblems);
-  console.log(`Added ${drives.length} demo drives and ${allProblems.length} demo problems.`);
+  // The password is stored as a bcrypt hash, like in a real registration.
+  const demoUser = await User.create({
+    name: 'Demo Student',
+    email: DEMO_EMAIL,
+    passwordHash: await bcrypt.hash(DEMO_PASSWORD, 10),
+  });
+
+  // Every drive and problem needs an owner, so the demo user is added to each one.
+  await Drive.insertMany(drives.map((drive) => ({ ...drive, user: demoUser._id })));
+  await Problem.insertMany(allProblems.map((problem) => ({ ...problem, user: demoUser._id })));
+  console.log(`Added the demo user, ${drives.length} demo drives and ${allProblems.length} demo problems.`);
+  console.log(`Log in with ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
 }
 
 seed()

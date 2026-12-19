@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { deleteProblem, getProblems, setProblemStatus } from '../api/problems'
 import { LEVELS, PROBLEM_STATUSES, TOPICS } from '../constants'
 import { formatLevel, formatStatus, formatTopic } from '../utils/format'
+import { PAGE_SIZE, countPages } from '../utils/pagination'
 import ConfirmDialog from './ConfirmDialog'
 import EmptyState from './EmptyState'
 import ErrorMessage from './ErrorMessage'
 import Loading from './Loading'
+import Pagination from './Pagination'
 import ProblemTable from './ProblemTable'
 
 // The table of problems with its three filters, the Done checkboxes and the delete confirm.
@@ -16,6 +18,8 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   const [topic, setTopic] = useState('') // '' means "all topics"
   const [level, setLevel] = useState('') // '' means "all levels"
   const [status, setStatus] = useState('') // '' means "all statuses"
+  const [page, setPage] = useState(1) // which page of the table is shown (1 is the first)
+  const topRef = useRef(null) // the top of this list, to scroll back to when the page changes
   const [problems, setProblems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -57,21 +61,25 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   }, [topic, level, status, refreshKey, reloadCount])
 
   // The handlers (not the effect) switch Loading on, as on the drives page.
+  // A new filter gives a new list, so we go back to its first page.
   function changeTopic(newTopic) {
     setLoading(true)
     setError('')
+    setPage(1)
     setTopic(newTopic)
   }
 
   function changeLevel(newLevel) {
     setLoading(true)
     setError('')
+    setPage(1)
     setLevel(newLevel)
   }
 
   function changeStatus(newStatus) {
     setLoading(true)
     setError('')
+    setPage(1)
     setStatus(newStatus)
   }
 
@@ -81,6 +89,14 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     setTopic('')
     setLevel('')
     setStatus('')
+    setPage(1)
+  }
+
+  // A page button was clicked. Scrolling back to the top of the list means the new page starts
+  // at its first row, not halfway down the screen.
+  function goToPage(newPage) {
+    setPage(newPage)
+    topRef.current?.scrollIntoView()
   }
 
   function retry() {
@@ -145,6 +161,13 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
 
   const hasFilter = topic !== '' || level !== '' || status !== ''
 
+  // The table shows one page at a time. After a delete the list can get shorter than the page
+  // we were on, so the page is never allowed past the last one.
+  const totalPages = countPages(problems.length)
+  const currentPage = Math.min(page, totalPages)
+  const firstShown = (currentPage - 1) * PAGE_SIZE
+  const problemsOnPage = problems.slice(firstShown, firstShown + PAGE_SIZE)
+
   // Loading, then error, then empty, then the list (same order as DrivesPage).
   let content
   if (loading) {
@@ -168,18 +191,26 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     )
   } else {
     content = (
-      <ProblemTable
-        problems={problems}
-        busyIds={togglingIds}
-        onToggle={handleToggle}
-        onEdit={onEdit}
-        onDelete={openDeleteDialog}
-      />
+      <>
+        <ProblemTable
+          problems={problemsOnPage}
+          busyIds={togglingIds}
+          onToggle={handleToggle}
+          onEdit={onEdit}
+          onDelete={openDeleteDialog}
+        />
+        {totalPages > 1 && (
+          <p className="page-info" role="status">
+            Showing {firstShown + 1} to {firstShown + problemsOnPage.length} of {problems.length}
+          </p>
+        )}
+        <Pagination page={currentPage} totalPages={totalPages} onChange={goToPage} />
+      </>
     )
   }
 
   return (
-    <div>
+    <div ref={topRef}>
       <div className="filter-row">
         <div className="filter">
           <label htmlFor="topic-filter">Topic</label>

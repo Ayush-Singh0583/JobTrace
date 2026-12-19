@@ -1,11 +1,16 @@
-const request = require('supertest');
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
+const { loginAs } = require('./authHelper');
 
 // Safety first: throws (and Jest stops) if the test database is missing or could be the real one.
 const testUri = getTestUri();
 
 const app = require('../src/app');
+const User = require('../src/models/User');
+
+// The logged-in test user and an api object that sends their token (see authHelper.js). A fresh one per test.
+let api;
+let testUser;
 const Problem = require('../src/models/Problem');
 const { MAX_IMPORT_ROWS } = require('../src/config/constants');
 
@@ -15,14 +20,19 @@ function row(overrides = {}) {
 }
 
 function importRows(rows) {
-  return request(app).post('/api/problems/import').send({ rows });
+  return api.post('/api/problems/import').send({ rows });
 }
 
 beforeAll(async () => {
   await mongoose.connect(testUri);
 });
 
+beforeEach(async () => {
+  ({ api, user: testUser } = await loginAs(app));
+});
+
 afterEach(async () => {
+  await User.deleteMany({});
   await Problem.deleteMany({});
 });
 
@@ -70,7 +80,7 @@ describe('POST /api/problems/import', () => {
   });
 
   test('3. a title that already exists is skipped, whatever its capital letters', async () => {
-    await Problem.create({ title: 'Two Sum', topic: 'arrays', level: 'easy' });
+    await Problem.create({ user: testUser._id, title: 'Two Sum', topic: 'arrays', level: 'easy' });
 
     const res = await importRows([
       row({ title: 'two sum' }),
@@ -117,7 +127,7 @@ describe('POST /api/problems/import', () => {
 
   test('8. rows must be a non-empty array of at most 500', async () => {
     for (const body of [{}, { rows: 'x' }, { rows: [] }, undefined]) {
-      const res = await request(app).post('/api/problems/import').send(body);
+      const res = await api.post('/api/problems/import').send(body);
       expect(res.status).toBe(400);
       expect(res.body.error.message).toMatch(/at least one row/);
     }

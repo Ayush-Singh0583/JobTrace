@@ -1,3 +1,5 @@
+import { clearToken, getToken } from '../utils/token';
+
 // Where the API lives. Comes from client/.env (VITE_API_URL), with a fallback for local work.
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -16,10 +18,15 @@ export class ApiError extends Error {
 // One function that every API call goes through.
 // It either returns the data, or throws an ApiError with a message a person can read.
 export async function request(path, { method = 'GET', body } = {}) {
-  const options = { method };
+  const options = { method, headers: {} };
   if (body !== undefined) {
-    options.headers = { 'Content-Type': 'application/json' };
+    options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
+  }
+  // Every call carries the login token (when there is one), so the server knows who is asking.
+  const token = getToken();
+  if (token) {
+    options.headers.Authorization = `Bearer ${token}`;
   }
 
   let response;
@@ -42,6 +49,15 @@ export async function request(path, { method = 'GET', body } = {}) {
     data = await response.json();
   } catch {
     isJson = false;
+  }
+
+  // 401 = the token is missing, old or wrong. Forget it and go to the login page.
+  // Not for the login and register calls themselves: there a 401 just means "wrong password".
+  if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
+    clearToken();
+    if (window.location.pathname !== '/login') {
+      window.location.assign('/login');
+    }
   }
 
   if (!response.ok) {

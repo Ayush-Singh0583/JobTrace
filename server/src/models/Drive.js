@@ -5,6 +5,12 @@ const { PLACEMENT_CAP_LPA, STAGES } = require('../config/constants');
 // the user sees when that rule is broken.
 const driveSchema = new mongoose.Schema(
   {
+    // Whose drive this is. Every query in driveController filters by it, so people only see their own.
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'User is required'],
+    },
     company: {
       type: String,
       required: [true, 'Company is required'],
@@ -71,7 +77,8 @@ driveSchema.virtual('isAboveCap').get(function () {
   return this.ctcLPA != null && this.ctcLPA >= PLACEMENT_CAP_LPA;
 });
 
-// The same company + role pair cannot be saved twice (MongoDB rejects it with error 11000).
-driveSchema.index({ company: 1, role: 1 }, { unique: true });
+// The same company + role pair cannot be saved twice BY THE SAME PERSON (MongoDB rejects it with
+// error 11000). Two different people can both track "Acme Labs, Intern".
+driveSchema.index({ user: 1, company: 1, role: 1 }, { unique: true });
 
 module.exports = mongoose.model('Drive', driveSchema);

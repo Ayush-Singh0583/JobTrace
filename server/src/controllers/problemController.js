@@ -3,6 +3,9 @@ const { TOPICS, LEVELS, PROBLEM_STATUSES, MAX_IMPORT_ROWS } = require('../config
 const { countSolved, countAll, weakestTopics } = require('../utils/prep');
 const { todayPlainDate } = require('../utils/plainDate');
 
+// Every function below only touches the logged-in person's problems (req.user, set by requireAuth).
+// A problem that belongs to someone else is answered with 404, the same as one that does not exist.
+
 // Sends an error in our standard shape (same helper idea as driveController.js).
 function sendError(res, status, message) {
   return res.status(status).json({ error: { message, details: null } });
@@ -10,7 +13,7 @@ function sendError(res, status, message) {
 
 // GET /api/problems?topic=graphs&level=hard&status=todo -> newest first. All three filters are optional.
 async function getProblems(req, res) {
-  const filter = {};
+  const filter = { user: req.user._id };
 
   if (req.query.topic) {
     if (!TOPICS.includes(req.query.topic)) {
@@ -48,7 +51,7 @@ async function getProblems(req, res) {
 //          all: { total, byLevel: { easy, medium, hard }, byTopic: { arrays: 13, ... } } }
 // Everything except "all" counts only SOLVED problems. "all" counts every status.
 async function getProblemStats(req, res) {
-  const everyProblem = await Problem.find();
+  const everyProblem = await Problem.find({ user: req.user._id });
   const problems = everyProblem.filter((problem) => problem.status === 'solved');
   const byTopic = countSolved(problems);
 
@@ -74,7 +77,8 @@ async function getProblemStats(req, res) {
 
 // POST /api/problems -> log a problem. 201 means "created".
 async function createProblem(req, res) {
-  const problem = await Problem.create(req.body);
+  // The owner is set from the token. Whatever the request body says about "user" is overwritten.
+  const problem = await Problem.create({ ...req.body, user: req.user._id });
   res.status(201).json(problem);
 }
 
@@ -82,13 +86,13 @@ async function createProblem(req, res) {
 // We load the problem, apply the changes and save it, so every schema rule runs on the whole
 // problem. (save() validates; the date rules need the status of the saved problem.)
 async function updateProblem(req, res) {
-  const problem = await Problem.findById(req.params.id);
+  const problem = await Problem.findOne({ _id: req.params.id, user: req.user._id });
   if (!problem) {
     return sendError(res, 404, 'Problem not found');
   }
 
   const changes = req.body ?? {};
-  problem.set(changes);
+  problem.set({ ...changes, user: req.user._id }); // "user" is set again so the problem cannot be handed over
   // The date follows the status. A todo has none; moving a todo to solved or attempted gives it
   // today's date unless the request sent one. (An explicit null is left alone: it is an error.)
   if (problem.status === 'todo') {
@@ -110,7 +114,7 @@ async function updateProblemStatus(req, res) {
     return sendError(res, 400, "Status must be 'solved' or 'todo'");
   }
 
-  const problem = await Problem.findById(req.params.id);
+  const problem = await Problem.findOne({ _id: req.params.id, user: req.user._id });
   if (!problem) {
     return sendError(res, 404, 'Problem not found');
   }
@@ -129,7 +133,7 @@ async function updateProblemStatus(req, res) {
 
 // DELETE /api/problems/:id -> remove a problem. 204 means "done, nothing to send back".
 async function deleteProblem(req, res) {
-  const problem = await Problem.findByIdAndDelete(req.params.id);
+  const problem = await Problem.findOneAndDelete({ _id: req.params.id, user: req.user._id });
   if (!problem) {
     return sendError(res, 404, 'Problem not found');
   }
@@ -152,7 +156,8 @@ async function importProblems(req, res) {
   }
 
   // The titles we already have, lower case, so "two sum" matches "Two Sum".
-  const existing = await Problem.find({}, 'title');
+  // Only this person's own titles count: someone else having "Two Sum" does not make yours a duplicate.
+  const existing = await Problem.find({ user: req.user._id }, 'title');
   const knownTitles = new Set(existing.map((problem) => problem.title.toLowerCase()));
 
   const toInsert = [];
@@ -169,6 +174,7 @@ async function importProblems(req, res) {
     // Only these fields are taken from a row. The date is not one of them: a solved problem
     // gets today's date from the model, a todo gets none.
     const problem = new Problem({
+      user: req.user._id,
       title: row.title,
       link: row.link,
       topic: row.topic,

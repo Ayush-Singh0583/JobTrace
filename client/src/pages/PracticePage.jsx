@@ -30,13 +30,18 @@ function PracticePage() {
 
     Promise.all([getProblemStats(), getProblems()])
       .then(([statsData, problems]) => {
-        if (!ignore) {
-          setStats(statsData)
-          // The server sends newest first. A problem still on the to-do list has no date, so it
-          // is not "recent": leave those out.
-          setRecent(problems.filter((problem) => problem.status !== 'todo').slice(0, RECENT_COUNT))
-          setProblemCount(problems.length)
+        if (ignore) return
+        // An API that was started before the "all" totals existed would crash this page.
+        // Say what is wrong instead of showing a blank screen.
+        if (!statsData.all) {
+          setError('The server is out of date. Stop it and start it again (npm run dev), then try again.')
+          return
         }
+        setStats(statsData)
+        // The server sends newest first. A problem still on the to-do list has no date, so it
+        // is not "recent": leave those out.
+        setRecent(problems.filter((problem) => problem.status !== 'todo').slice(0, RECENT_COUNT))
+        setProblemCount(problems.length)
       })
       .catch((err) => {
         if (!ignore) setError(err.message)

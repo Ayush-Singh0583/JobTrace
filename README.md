@@ -27,7 +27,7 @@ The app has two separate sections, switched from the header.
 ### Practice
 
 - **Overview** (like a study sheet's dashboard): tiles for Solved, Remaining, Complete (%), and Easy, Medium and Hard as "solved / total". A "By difficulty" table and a "By topic" table (Solved, Remaining, Total, % done, with a thin progress bar per topic), your 3 weakest topics, and your 5 most recent problems.
-- **Problem log as a table:** Done (a real checkbox), #, Topic, Question (linked), Difficulty (green, yellow or red pill), Companies, Remarks, Edit and Delete. Ticking Done marks the problem solved with today's date; unticking puts it back on the to-do list. Filter by topic, level and status (todo, solved, attempted). On a phone the Companies and Remarks columns are hidden.
+- **Problem log as a table:** Done (a real checkbox), #, Topic, Question (linked), Difficulty (green, yellow or red pill), Companies, Remarks, Edit and Delete. Ticking Done marks the problem solved with today's date; unticking puts it back on the to-do list. Filter by topic, level and status (todo, solved, attempted). The table shows 20 problems per page, with Previous, numbered pages and Next under it. On a phone the Companies and Remarks columns are hidden.
 - **CSV import:** the "Import CSV" button on the Problems page reads a study-sheet CSV in the browser, shows how many problems it found, then adds them. Problems whose title is already in your log (any capital letters) are skipped, and a row with a mistake is reported without stopping the others. See [CSV import](#csv-import).
 - **To-do list:** a problem can be `todo` (not started, no date). Only solved problems count in the stats and the weakest topics.
 - **Weakest topics:** each solved problem scores easy 1, medium 2, hard 3 for its topic. The lowest scores are your weakest topics. Topics with nothing solved come first. Attempted problems earn no score.
@@ -35,6 +35,7 @@ The app has two separate sections, switched from the header.
 ### Also
 
 - **Prep panel:** on a drive that has a coding test, the drive page shows the days left to the test and your 3 weakest topics.
+- **Login:** register and log in with an email and password. Each person sees only their own drives and problems. The token is kept in the browser, and the header shows your name and a Log out button.
 - **Light and dark theme:** a toggle in the header. The new theme spreads out from the button as a ripple.
 
 ## Tech stack
@@ -89,11 +90,20 @@ JobTrace/
 
 ### Models
 
+**User**
+
+| Field | Rule |
+|---|---|
+| `name` | required, 2 to 60 characters |
+| `email` | required, valid format, saved in lower case, unique |
+| `passwordHash` | a bcrypt hash (10 rounds). The password itself is never stored, and the hash is never sent in a response |
+
 **Drive**
 
 | Field | Rule |
 |---|---|
-| `company`, `role` | required, 2 to 80 characters. The pair must be unique |
+| `user` | required, the owner (set by the server from the login token) |
+| `company`, `role` | required, 2 to 80 characters. The pair must be unique for each user |
 | `ctcLPA` | optional, 0 to 100 |
 | `stipendPerMonth` | optional, 0 or more |
 | `applyDeadline` | required date |
@@ -108,6 +118,7 @@ JobTrace/
 
 | Field | Rule |
 |---|---|
+| `user` | required, the owner (set by the server from the login token) |
 | `title` | required, 2 to 120 characters |
 | `link` | optional, starts with `http://` or `https://` |
 | `topic` | required, one of 20 topics (arrays, strings, hashing, two-pointers, sliding-window, stack-queue, linked-list, binary-search, recursion, trees, graphs, dp, greedy, heap, 2d-arrays, searching-sorting, backtracking, binary-search-trees, tries, bit-manipulation) |
@@ -132,11 +143,14 @@ The one feature that needs both, "prep for a drive's coding test", is in **`cont
 
 ## API
 
-Base path: `/api`. Errors always use the shape described under [Validation and error handling](#validation-and-error-handling).
+Base path: `/api`. Every route except `/health`, `/auth/register` and `/auth/login` needs the header `Authorization: Bearer <token>` and answers **401** without a good one. A drive or problem that belongs to someone else answers **404**, the same as one that does not exist. Errors always use the shape described under [Validation and error handling](#validation-and-error-handling).
 
 | Method and path | What it does | Success | Errors |
 |---|---|---|---|
 | `GET /health` | Server and database status | 200 | |
+| `POST /auth/register` | Create an account. Body: `{ name, email, password }` (password 8 to 72 characters). Answers `{ token, user }` | 201 | 400 validation, 409 email already used |
+| `POST /auth/login` | Body: `{ email, password }`. Answers `{ token, user }`. A wrong email and a wrong password give the same message | 200 | 400 missing field, 401 wrong email or password |
+| `GET /auth/me` | The logged-in user: `{ user }` | 200 | 401 |
 | `GET /drives?stage=` | All drives, earliest deadline first. Optional stage filter | 200 | 400 unknown stage |
 | `GET /drives/upcoming?days=7` | Drives still at `interested` with a deadline in the next N days | 200 | 400 bad `days` |
 | `GET /drives/:id` | One drive | 200 | 400 bad id, 404 not found |
@@ -186,6 +200,7 @@ What goes in `server/.env`:
 | `MONGO_URI` | Connection string for the app's database |
 | `MONGO_URI_TEST` | Connection string for a **different** database, used only by the tests |
 | `CLIENT_ORIGIN` | Where the React app runs, for CORS. Default `http://localhost:5173` |
+| `JWT_SECRET` | A long random text that signs the login tokens. The server will not start without it. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 
 `client/.env` has one variable, `VITE_API_URL` (default `http://localhost:5000/api`).
 
@@ -198,7 +213,7 @@ cd server
 npm run seed:demo
 ```
 
-It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to**, so only run it on a database you are happy to clear. It never touches the test database.
+It creates a demo user and gives it all the demo data. **Demo login: `demo@jobtrace.local` / `demo12345`**. It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to** (whoever owns them), so only run it on a database you are happy to clear. It never touches the test database.
 
 ## Run
 
@@ -216,7 +231,7 @@ cd client
 npm run dev
 ```
 
-Open **http://localhost:5173**.
+Open **http://localhost:5173**. You land on the login page: create an account, or use the demo login above if you ran the seed.
 
 To check that the API is up: `http://localhost:5000/api/health` should answer `{"status":"ok","db":"connected"}`.
 
@@ -258,10 +273,11 @@ cd server
 npm test
 ```
 
-7 test suites, 70 tests. They run against a real MongoDB database, one test file at a time.
+8 test suites, 90 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
+| `auth.test.js` | register (valid, lower-cased email, each validation message, duplicate 409, no password hash in any response), login (wrong password and wrong email give the same 401), `/me`, every private route answers 401 without a token, and user A cannot read, edit or delete user B's drives or problems (404), including the stats, the import and the prep route |
 | `drives.test.js` | health check, create and validation, duplicate (409), bad and unknown ids, update validators, stage change, delete, the upcoming list, the 8 LPA flag, the unknown-route 404 |
 | `problems.test.js` | create and every validation rule (including a plain date for today and tomorrow), empty optional fields, list order and filters, update, delete, the stats; todo problems (no date), `number`, `companies` and `notes`, the status filter, the Done route (`PATCH /problems/:id/status`), and the stats totals that include todo |
 | `import.test.js` | the import route: valid rows, a bad topic or other broken rules reported by row, duplicates skipped (any capital letters, also inside one upload, also when imported twice), 0 and more than 500 rows rejected, 500 rows accepted |
@@ -270,7 +286,7 @@ npm test
 | `separation.test.js` | the server import boundaries between drive code and problem code |
 | `separationData.test.js` | with real data: deleting a drive leaves every problem untouched |
 
-The client has a few tests of its own for the CSV parser (quoted fields, line breaks, escaped quotes, byte order mark, blank lines) and the sheet mapping (every topic, Done to status, missing columns, more than 500 rows). They use Node's built-in test runner, so no extra library:
+The client has a few tests of its own for the CSV parser (quoted fields, line breaks, escaped quotes, byte order mark, blank lines), the sheet mapping (every topic, Done to status, missing columns, more than 500 rows) the page-number helper and the login form rules. They use Node's built-in test runner, so no extra library:
 
 ```bash
 cd client
@@ -375,9 +391,10 @@ Every error has the same shape, so the client handles them in one place:
 | Bad id format, unknown filter value, bad `days` | 400 |
 | A model rule is broken (the `details` object says which field and why) | 400 |
 | Body that is not valid JSON | 400 |
-| Id is valid but nothing has it | 404 |
+| Id is valid but nothing has it, or it belongs to another user | 404 |
+| No token, or a bad or expired one | 401 |
 | Unknown URL | 404 |
-| Same company and role already exists | 409 |
+| Same company and role already exists for you, or the email is already registered | 409 |
 | Anything unexpected | 500, with a plain message and no stack trace |
 
 **Client.**
@@ -391,8 +408,11 @@ Every error has the same shape, so the client handles them in one place:
 
 ## Known limitations
 
-- **No login.** It is a single-user app: everyone who opens it sees the same data.
-- **No pagination.** Lists load everything. The practice overview and the stats load all problems into memory.
+- **The token is kept in localStorage.** Any script that runs on the page (an XSS bug) could read it. An httpOnly cookie would be safer, but needs CSRF protection and more setup.
+- **No rate limiting on login.** Someone could try many passwords in a row.
+- **No password reset.** A forgotten password cannot be recovered, and an email cannot be changed.
+- **A token stays valid for 7 days** and cannot be cancelled early. Log out only forgets it in the browser.
+- **Pages are cut in the browser.** The Problems table shows 20 rows per page, but the server still sends the whole list, and the practice overview and the stats load all problems into memory. The drives list has no pages.
 - **Time zones.** Dates are stored as midnight UTC and shown as the day you picked. "Today" (days left, the upcoming list, the test countdown, the calendar highlight, the "not in the future" rule for solved dates) depends on the time zone of the server and of the browser. If they differ, "today" can be a day apart.
 - **One date test depends on the machine's time zone.** The plain-date "tomorrow is rejected" test in `problems.test.js` assumes the server runs in the same time zone as the user. It passes in IST and could fail on a machine set to a very different zone.
 - **Company and role names are case-sensitive.** "Google" and "google" count as different drives.
@@ -400,7 +420,7 @@ Every error has the same shape, so the client handles them in one place:
 - **Topics, levels and stages are copied** into the client from the server. Nothing checks automatically that the two copies match.
 - **Weakest-topic ties follow the topic list order.** When two topics have the same score, the one earlier in the list is shown first.
 - **The theme ripple does not show in Firefox.** The theme still switches, just without the animation.
-- **Few client-side tests.** Only the CSV parser and the sheet mapping have client tests. The pages and components were checked by hand in the browser.
+- **Few client-side tests.** Only the CSV parser, the sheet mapping, the page-number helper and the login form rules have client tests. The pages and components were checked by hand in the browser.
 - **The import matches on the title only.** Two different problems with the same title count as one: the second is skipped. Titles are compared after trimming and ignoring capital letters, not by link.
 - **One import is one request of at most 500 rows.** A bigger file has to be split. The sheet's topic and difficulty names are mapped in the browser (`problemImport.js`); a name that is not in the list is reported as an error for that row.
 - **The Done checkbox knows two states.** Unticking sets a problem to `todo`, so an `attempted` problem loses that status. "Remaining" counts everything that is not solved (todo and attempted).
@@ -409,7 +429,7 @@ Every error has the same shape, so the client handles them in one place:
 
 ## Future work
 
-- **JWT login**, so each person has their own drives and problems.
+- **Safer login:** rate limiting, password reset by email, and an httpOnly cookie instead of localStorage.
 - **Deployment:** API on a host such as Render, client on Netlify or Vercel, database already on Atlas.
 - **Deadline reminders** a day before a deadline or test.
 - **Auto-detecting drives from placement emails** (Gmail API with OAuth), shown as suggestions to confirm.

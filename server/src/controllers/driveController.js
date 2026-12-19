@@ -1,6 +1,10 @@
 const Drive = require('../models/Drive');
 const { STAGES } = require('../config/constants');
 
+// Every function below only touches the logged-in person's drives. requireAuth (see app.js) has
+// already put that person on req.user. A drive that belongs to someone else is answered with
+// 404 "not found", the same as a drive that does not exist, so nobody can learn that it is there.
+
 // Sends an error in our standard shape. Used for errors we detect ourselves.
 // Mongoose errors (bad id, validation, duplicate) are handled by errorHandler.js instead.
 function sendError(res, status, message) {
@@ -9,7 +13,7 @@ function sendError(res, status, message) {
 
 // GET /api/drives?stage=applied  -> all drives, earliest deadline first.
 async function getDrives(req, res) {
-  const filter = {};
+  const filter = { user: req.user._id };
   if (req.query.stage) {
     if (!STAGES.includes(req.query.stage)) {
       return sendError(res, 400, 'Stage must be one of: ' + STAGES.join(', '));
@@ -33,6 +37,7 @@ async function getUpcomingDrives(req, res) {
   const endOfWindow = new Date(startOfToday.getTime() + (days + 1) * 24 * 60 * 60 * 1000);
 
   const drives = await Drive.find({
+    user: req.user._id,
     stage: 'interested', // "not applied yet"
     applyDeadline: { $gte: startOfToday, $lt: endOfWindow },
   }).sort({ applyDeadline: 1 });
@@ -42,7 +47,7 @@ async function getUpcomingDrives(req, res) {
 // GET /api/drives/:id -> one drive.
 // A badly formed id makes Mongoose throw a CastError, which errorHandler turns into a 400.
 async function getDriveById(req, res) {
-  const drive = await Drive.findById(req.params.id);
+  const drive = await Drive.findOne({ _id: req.params.id, user: req.user._id });
   if (!drive) {
     return sendError(res, 404, 'Drive not found');
   }
@@ -51,7 +56,8 @@ async function getDriveById(req, res) {
 
 // POST /api/drives -> create a drive. 201 means "created".
 async function createDrive(req, res) {
-  const drive = await Drive.create(req.body);
+  // The owner is set here from the token. Whatever the request body says about "user" is overwritten.
+  const drive = await Drive.create({ ...req.body, user: req.user._id });
   res.status(201).json(drive);
 }
 
@@ -59,10 +65,12 @@ async function createDrive(req, res) {
 // returnDocument: 'after' returns the updated drive (not the old one).
 // runValidators: true applies the schema rules on updates too.
 async function updateDrive(req, res) {
-  const drive = await Drive.findByIdAndUpdate(req.params.id, req.body ?? {}, {
-    returnDocument: 'after',
-    runValidators: true,
-  });
+  // "user" is set again so a request cannot hand the drive to someone else.
+  const drive = await Drive.findOneAndUpdate(
+    { _id: req.params.id, user: req.user._id },
+    { ...req.body, user: req.user._id },
+    { returnDocument: 'after', runValidators: true }
+  );
   if (!drive) {
     return sendError(res, 404, 'Drive not found');
   }
@@ -75,8 +83,8 @@ async function updateDriveStage(req, res) {
   if (!STAGES.includes(stage)) {
     return sendError(res, 400, 'Stage must be one of: ' + STAGES.join(', '));
   }
-  const drive = await Drive.findByIdAndUpdate(
-    req.params.id,
+  const drive = await Drive.findOneAndUpdate(
+    { _id: req.params.id, user: req.user._id },
     { stage },
     { returnDocument: 'after', runValidators: true }
   );
@@ -88,7 +96,7 @@ async function updateDriveStage(req, res) {
 
 // DELETE /api/drives/:id -> remove a drive. 204 means "done, nothing to send back".
 async function deleteDrive(req, res) {
-  const drive = await Drive.findByIdAndDelete(req.params.id);
+  const drive = await Drive.findOneAndDelete({ _id: req.params.id, user: req.user._id });
   if (!drive) {
     return sendError(res, 404, 'Drive not found');
   }
