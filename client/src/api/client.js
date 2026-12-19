@@ -1,4 +1,4 @@
-import { clearToken, getToken } from '../utils/token';
+import { clearAdminToken, clearToken, getAdminToken, getToken } from '../utils/token';
 
 // Where the API lives. Comes from client/.env (VITE_API_URL), with a fallback for local work.
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -24,7 +24,9 @@ export async function request(path, { method = 'GET', body } = {}) {
     options.body = JSON.stringify(body);
   }
   // Every call carries the login token (when there is one), so the server knows who is asking.
-  const token = getToken();
+  // Admin routes (/admin/...) use the admin token, every other route uses the user token.
+  const isAdminCall = path.startsWith('/admin');
+  const token = isAdminCall ? getAdminToken() : getToken();
   if (token) {
     options.headers.Authorization = `Bearer ${token}`;
   }
@@ -51,12 +53,19 @@ export async function request(path, { method = 'GET', body } = {}) {
     isJson = false;
   }
 
-  // 401 = the token is missing, old or wrong. Forget it and go to the login page.
+  // 401 = the token is missing, old or wrong. Forget it and go to the matching login page:
+  // /admin/login for an admin call, /login for the rest.
   // Not for the login and register calls themselves: there a 401 just means "wrong password".
-  if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/register')) {
-    clearToken();
-    if (window.location.pathname !== '/login') {
-      window.location.assign('/login');
+  const isLoginCall = ['/auth/login', '/auth/register', '/admin/auth/login'].some((p) => path.startsWith(p));
+  if (response.status === 401 && !isLoginCall) {
+    const loginPage = isAdminCall ? '/admin/login' : '/login';
+    if (isAdminCall) {
+      clearAdminToken();
+    } else {
+      clearToken();
+    }
+    if (window.location.pathname !== loginPage) {
+      window.location.assign(loginPage);
     }
   }
 

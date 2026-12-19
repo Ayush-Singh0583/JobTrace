@@ -5,6 +5,7 @@ const driveRoutes = require('./routes/driveRoutes');
 const problemRoutes = require('./routes/problemRoutes');
 const prepRoutes = require('./routes/prepRoutes');
 const authRoutes = require('./routes/authRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const requireAuth = require('./middleware/requireAuth');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
@@ -37,6 +38,10 @@ app.get('/api/health', (req, res) => {
 
 // Register, login and "who am I". Open to everyone, except /me (it checks the token itself).
 app.use('/api/auth', authRoutes);
+
+// The admin panel's API. It has its own login and its own kind of token (see middleware/requireAdmin.js),
+// and it never touches a user's drives or problems: only problem sets and totals.
+app.use('/api/admin', adminRoutes);
 
 // Everything below is private. requireAuth runs first: without a good token the request stops
 // there with a 401, and with one, req.user is the logged-in person.

@@ -12,6 +12,7 @@ import RequireAuth from './components/RequireAuth'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import { AuthProvider, useAuth } from './context/AuthContext'
+import AdminApp from './pages/admin/AdminApp'
 
 // The app has two separate sections. The header shows a switch between them, and under it
 // only the pages of the section you are in.
@@ -147,7 +148,8 @@ function AuthShell({ children }) {
   )
 }
 
-function App() {
+// The normal app for users: login, register and the private pages.
+function UserApp() {
   return (
     <AuthProvider>
       <Routes>
@@ -164,6 +166,17 @@ function App() {
         />
       </Routes>
     </AuthProvider>
+  )
+}
+
+// Two apps in one: everything under /admin is the admin panel, with its own login and token
+// (see pages/admin/AdminApp.jsx). Every other URL is the normal app. They share nothing but the theme.
+function App() {
+  return (
+    <Routes>
+      <Route path="/admin/*" element={<AdminApp />} />
+      <Route path="/*" element={<UserApp />} />
+    </Routes>
   )
 }
 

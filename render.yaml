@@ -19,5 +19,7 @@ services:
         sync: false # you type it in the Render page (the app database, not the test one)
       - key: JWT_SECRET
         generateValue: true # Render makes a long random value for you
+      - key: ADMIN_JWT_SECRET
+        generateValue: true # a second secret, for admin tokens (different from JWT_SECRET)
       - key: CLIENT_ORIGIN
         sync: false # you type it in: the exact Vercel address, no slash at the end

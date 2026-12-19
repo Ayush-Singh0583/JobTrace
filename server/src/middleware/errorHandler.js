@@ -29,6 +29,12 @@ function errorHandler(err, req, res, next) {
         error: { message: 'An account with this email already exists', details: null },
       });
     }
+    // A set item can only be copied to a user once (the index in models/Problem.js).
+    if (err.keyPattern && err.keyPattern['source.itemId']) {
+      return res.status(409).json({
+        error: { message: 'You already have this problem from the set', details: null },
+      });
+    }
     // Otherwise it is the unique index on user + company + role.
     return res.status(409).json({
       error: {

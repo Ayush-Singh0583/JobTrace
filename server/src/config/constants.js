@@ -46,6 +46,16 @@ const MAX_IMPORT_ROWS = 500;
 const AUTH_RATE_LIMIT_MAX = 10;
 const AUTH_RATE_LIMIT_WINDOW_MINUTES = 15;
 
+// The most items one problem set (an admin's published sheet) may hold.
+const MAX_SET_ITEMS = 500;
+
+// Password length rules, shared by user and admin accounts. bcrypt only reads the first 72 characters.
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72;
+
+// In the admin stats of a set: how many "most solved" and "least solved" items to list.
+const SET_STATS_TOP_COUNT = 5;
+
 module.exports = {
   PLACEMENT_CAP_LPA,
   STAGES,
@@ -55,4 +65,8 @@ module.exports = {
   MAX_IMPORT_ROWS,
   AUTH_RATE_LIMIT_MAX,
   AUTH_RATE_LIMIT_WINDOW_MINUTES,
+  MAX_SET_ITEMS,
+  MIN_PASSWORD_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  SET_STATS_TOP_COUNT,
 };

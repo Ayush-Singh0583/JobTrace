@@ -9,8 +9,14 @@ export function getProblems(filters = {}) {
   if (filters.topic) params.set('topic', filters.topic);
   if (filters.level) params.set('level', filters.level);
   if (filters.status) params.set('status', filters.status);
+  if (filters.set) params.set('set', filters.set); // only problems from this problem set
   const query = params.toString(); // "topic=graphs&level=hard", already safe to put in a URL
   return request(`/problems${query ? `?${query}` : ''}`);
+}
+
+// The problem sets this user has problems from: [{ _id, name }]. Fills the "set" filter.
+export function getMyProblemSets() {
+  return request('/problems/sets');
 }
 
 // { totalSolved, byLevel, byTopic, weakestTopics, all: { total, byLevel, byTopic } }

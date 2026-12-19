@@ -53,6 +53,11 @@ function ProblemTable({ problems, busyIds, onToggle, onEdit, onDelete }) {
                 ) : (
                   problem.title
                 )}
+                {/* A problem that came from a published problem set says so. If the set was deleted,
+                    setId is null and there is no tag. */}
+                {problem.source?.setId?.name && (
+                  <span className="set-tag">From: {problem.source.setId.name}</span>
+                )}
                 {/* Solved and todo are shown by the checkbox. Only "attempted" needs a tag. */}
                 {problem.status === 'attempted' && (
                   <span className="badge badge-attempted">{formatStatus(problem.status)}</span>

@@ -1,0 +1,65 @@
+import { request } from './client'
+
+// API calls for the admin panel. They all start with /admin, so client.js sends the ADMIN token.
+
+export function adminLogin({ email, password }) {
+  return request('/admin/auth/login', { method: 'POST', body: { email, password } })
+}
+
+// { admin }
+export function getAdminMe() {
+  return request('/admin/auth/me')
+}
+
+// Totals only: { users, sets, publishedSets }
+export function getOverview() {
+  return request('/admin/overview')
+}
+
+export function listSets() {
+  return request('/admin/sets')
+}
+
+// data = { name, description, autoAssignNewUsers, items }. Answers { set, errors: [{ row, message }] }.
+export function createSet(data) {
+  return request('/admin/sets', { method: 'POST', body: data })
+}
+
+export function getSet(id) {
+  return request(`/admin/sets/${id}`)
+}
+
+// data = { name, description, autoAssignNewUsers } (any of them)
+export function updateSet(id, data) {
+  return request(`/admin/sets/${id}`, { method: 'PUT', body: data })
+}
+
+export function deleteSet(id) {
+  return request(`/admin/sets/${id}`, { method: 'DELETE' })
+}
+
+export function addSetItem(id, item) {
+  return request(`/admin/sets/${id}/items`, { method: 'POST', body: item })
+}
+
+export function updateSetItem(id, itemId, item) {
+  return request(`/admin/sets/${id}/items/${itemId}`, { method: 'PUT', body: item })
+}
+
+export function deleteSetItem(id, itemId) {
+  return request(`/admin/sets/${id}/items/${itemId}`, { method: 'DELETE' })
+}
+
+// Answers { users, added, skipped, set }.
+export function publishSet(id) {
+  return request(`/admin/sets/${id}/publish`, { method: 'POST' })
+}
+
+export function unpublishSet(id) {
+  return request(`/admin/sets/${id}/unpublish`, { method: 'POST' })
+}
+
+// Counts only: { usersAssigned, averageSolvedPercent, mostSolved, leastSolved }
+export function getSetStats(id) {
+  return request(`/admin/sets/${id}/stats`)
+}

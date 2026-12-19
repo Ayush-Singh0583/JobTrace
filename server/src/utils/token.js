@@ -19,7 +19,13 @@ function signToken(userId) {
 // Checks the signature and the expiry. Returns the payload ({ sub, iat, exp }) or throws a
 // JsonWebTokenError (wrong or changed token) or TokenExpiredError (too old).
 function verifyToken(token) {
-  return jwt.verify(token, getSecret(), { algorithms: ['HS256'] });
+  const payload = jwt.verify(token, getSecret(), { algorithms: ['HS256'] });
+  // Admin tokens carry an "aud" (audience) claim and user tokens never do. Even if the two secrets
+  // were ever set to the same text by mistake, an admin token is still refused here.
+  if (payload.aud) {
+    throw new jwt.JsonWebTokenError('This is not a user token');
+  }
+  return payload;
 }
 
 module.exports = { signToken, verifyToken };

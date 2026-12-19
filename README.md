@@ -46,6 +46,7 @@ The app has two separate sections, switched from the header.
 
 - **Prep panel:** on a drive that has a coding test, the drive page shows the days left to the test and your 3 weakest topics.
 - **Login:** register and log in with an email and password. Each person sees only their own drives and problems. The token is kept in the browser, and the header shows your name and a Log out button.
+- **Problem sets from the admin:** an admin can publish a set of questions (like a study sheet) to every account. The questions appear in your Problems list as to-do items with a "From: <set name>" tag, and a Set filter shows only one set's problems. See [Admin](#admin).
 - **Light and dark theme:** a toggle in the header. The new theme spreads out from the button as a ripple.
 
 ## Tech stack
@@ -169,7 +170,8 @@ Base path: `/api`. Every route except `/health`, `/auth/register` and `/auth/log
 | `PATCH /drives/:id/stage` | Change only the stage. Body: `{ "stage": "applied" }` | 200 | 400 bad id or stage, 404 |
 | `DELETE /drives/:id` | Delete a drive | 204 | 400 bad id, 404 |
 | `GET /drives/:id/prep` | Days to the test (`null` if no test date) and the 3 weakest topics. Served by `prepController` | 200 | 400 bad id, 404 |
-| `GET /problems?topic=&level=&status=` | All problems, newest solved first (todo problems last, then by `number`). All three filters optional | 200 | 400 unknown topic, level or status |
+| `GET /problems?topic=&level=&status=&set=` | All problems, newest solved first (todo problems last, then by `number`). All filters optional. `set` is a problem set id. A problem that came from a set has `source.setId.name` | 200 | 400 unknown topic, level or status, or bad set id |
+| `GET /problems/sets` | The problem sets this user has problems from: `[{ _id, name }]` (fills the Set filter) | 200 | |
 | `GET /problems/stats` | Solved counts per topic and level, the weakest topics, and `all`: the totals of every problem whatever its status (total, per level, per topic) | 200 | |
 | `POST /problems` | Log a problem | 201 | 400 validation |
 | `POST /problems/import` | Import many problems. Body: `{ "rows": [ { title, topic, level, status, number, link, companies, notes } ] }`, 1 to 500 rows. Answers `{ added, skipped, errors: [{ row, message }] }` | 200 | 400 no rows, not an array, more than 500 |
@@ -211,8 +213,11 @@ What goes in `server/.env`:
 | `MONGO_URI_TEST` | Connection string for a **different** database, used only by the tests |
 | `CLIENT_ORIGIN` | Where the React app runs, for CORS. Default `http://localhost:5173` |
 | `JWT_SECRET` | A long random text that signs the login tokens. The server will not start without it. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `ADMIN_JWT_SECRET` | A second long random text that signs the **admin** tokens. It must be different from `JWT_SECRET`. The server will not start without it, or if the two are the same |
 
 `client/.env` has one variable, `VITE_API_URL` (default `http://localhost:5000/api`).
+
+**Use a separate database for local work.** Keep the live database (the one Render uses) and a local one apart, for example `placement_prep` for the live site and `placement_prep_dev` for your own testing, and point `MONGO_URI` in `server/.env` at the `_dev` one. The server prints the database it connected to when it starts (`MongoDB connected (database: "placement_prep_dev")`), so check that line. `seed:demo` and `create:admin` only run on a name ending in `_dev` unless you add `--allow-live`.
 
 `.env` files are git-ignored. Only the `.env.example` files are committed, and they contain placeholders.
 
@@ -223,7 +228,7 @@ cd server
 npm run seed:demo
 ```
 
-It creates a demo user and gives it all the demo data. **Demo login: `demo@jobtrace.local` / `demo12345`**. It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to** (whoever owns them), so only run it on a database you are happy to clear. It never touches the test database.
+It creates a demo user and gives it all the demo data. **Demo login: `demo@jobtrace.local` / `demo12345`**. It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to** (whoever owns them), so only run it on a database you are happy to clear. It never touches the test database. As a safety net it **refuses to run unless the database name ends in `_dev`** (for example `placement_prep_dev`); to run it on another database on purpose, add `--allow-live`: `npm run seed:demo -- --allow-live`.
 
 ## Run
 
@@ -287,13 +292,62 @@ The API goes on Render (a Web Service) and the client on Vercel (a static site).
 | `NODE_ENV` | `production`. This turns on `trust proxy`, so the login rate limit sees each visitor's real IP address instead of Render's |
 | `MONGO_URI` | the connection string of the app's database |
 | `JWT_SECRET` | a long random text |
+| `ADMIN_JWT_SECRET` | another long random text, different from `JWT_SECRET` |
 | `CLIENT_ORIGIN` | the exact address of the Vercel app, for example `https://jobtrace.ayushcodes.me` (no slash at the end). The server allows one address only, so the app must be opened at exactly that address |
 
 `PORT` is set by Render. In Atlas, allow Render to connect (Network Access).
 
-The file `render.yaml` in the repository root describes this service (folder, commands, free plan, health check, variable names), so in Render you can choose **New, Blueprint** and pick the repository instead of filling in the form. It holds no secrets: Render asks for `MONGO_URI` and `CLIENT_ORIGIN` on its page and generates `JWT_SECRET` itself.
+The file `render.yaml` in the repository root describes this service (folder, commands, free plan, health check, variable names), so in Render you can choose **New, Blueprint** and pick the repository instead of filling in the form. It holds no secrets: Render asks for `MONGO_URI` and `CLIENT_ORIGIN` on its page and generates `JWT_SECRET` and `ADMIN_JWT_SECRET` itself.
 
 **Client on Vercel:** root directory `client`, framework Vite. Set `VITE_API_URL` to `<your-render-url>/api`. It is read when the app is built, so after changing it, deploy again. `client/vercel.json` sends every path to `index.html`, so refreshing on a page like `/drives` works (the routing is done in the browser).
+
+## Admin
+
+An admin publishes **problem sets** (for example the 80-question DSA sheet) to every user account. Admins and users are completely separate: different collection, different login, different token, different pages.
+
+**Making an admin.** There is no sign-up page and no API route for it. Admins are made only from the server's terminal:
+
+```bash
+cd server
+npm run create:admin -- --email you@example.com --name "Your Name"
+```
+
+It asks for the password twice (typed hidden, 8 to 72 characters), stores only a bcrypt hash, and refuses an email that already exists. Like `seed:demo`, it **refuses to run unless the database name ends in `_dev`**. To make an admin in the live database, add `--allow-live` (`npm run create:admin -- --allow-live --email ... --name ...`) and check the database name it prints. Then open `/admin` in the client (for example `http://localhost:5173/admin`) and log in.
+
+**How the two logins are kept apart:**
+
+- Admins live in their own `admins` collection. A token is signed with `ADMIN_JWT_SECRET` (not `JWT_SECRET`) and carries `aud: "admin"`; it lasts 1 day. A user token has no `aud`, and the user check rejects any token that has one.
+- `/api/admin/*` is guarded by `requireAdmin`, which accepts admin tokens only. Every other private route is guarded by `requireAuth`, which accepts user tokens only. A user token on an admin route and an admin token on a user route both answer 401.
+- Admin login has its own rate limit (10 tries per 15 minutes per IP) and the same message for a wrong email and a wrong password.
+- In the browser the admin token has its own key in localStorage (`jobtrace-admin-token`). A 401 on an admin call clears only that token and goes to `/admin/login`; a user on `/admin` is sent to `/admin/login`, and an admin token on a user page is not a login, so it goes to `/login`.
+- Admins see counts only: totals of users, sets and published sets, and per-set numbers. There is no route that lists users or their problems.
+
+**Problem sets.** A set has a name, a description, a list of questions (title, topic, level, and optionally #, link, companies, remarks), a Published flag and an "auto-assign to new users" flag. In `/admin` you can make a set from a CSV file (same sheet columns as the user import; the Done column is ignored; a preview shows what was found and which rows cannot be used), edit its details, add, edit and remove questions, publish, unpublish, and delete it. A set can only be deleted when it is not published.
+
+**What publishing does.** For every user it creates a `todo` problem for each question, with `source: { setId, itemId }` so the app knows where it came from. Rules:
+
+- A user who already has a problem with the same title (capitals ignored) is skipped for that question. The publish answer shows how many users it reached, how many problems were added and how many were skipped.
+- A unique index on user + `source.itemId` makes it safe to publish again: nothing is added twice. Publishing again after adding questions gives users only the new ones, and never changes a problem the user already has (their solved status, date and notes stay).
+- A user who **deleted** a copy gets it back on the next publish, because the app cannot tell "deleted" from "never received".
+- With "auto-assign to new users" on, a published set is also given to every new account when it registers. If this fails, the registration still works.
+- Unpublishing stops new accounts from getting the set. Users keep what they have.
+
+**Editing a question later does not change what users already received.** Each user's copy is their own problem. Changing, adding or removing a question in the set only affects users on the next "Publish again", and only by adding what they do not have yet.
+
+**Statistics (counts only).** For one set: how many users have it, the average percent solved (each user's solved copies divided by the copies they hold from this set), and the 5 most and least solved questions with how many users solved each. Nothing names a user.
+
+**Admin routes** (all under `/api/admin`, all need the admin token except login):
+
+| Method and path | What it does |
+|---|---|
+| `POST /auth/login` | `{ email, password }` gives `{ token, admin }`. 401 for a wrong email or password, 429 when limited |
+| `GET /auth/me` | The logged-in admin |
+| `GET /overview` | `{ users, sets, publishedSets }` |
+| `GET /sets`, `POST /sets` | List sets (with `itemCount`). Create from `{ name, description, autoAssignNewUsers, items }`; answers `{ set, errors: [{ row, message }] }` and leaves out bad rows. 409 if the name exists |
+| `GET /sets/:id`, `PUT /sets/:id`, `DELETE /sets/:id` | View (with `usersTotal`), change name, description or auto-assign, delete (409 if still published) |
+| `POST /sets/:id/items`, `PUT` and `DELETE /sets/:id/items/:itemId` | Add, change, remove a question (409 for a repeated title) |
+| `POST /sets/:id/publish`, `POST /sets/:id/unpublish` | Publish (answers `{ users, added, skipped, set }`, 400 for an empty set) or unpublish |
+| `GET /sets/:id/stats` | `{ usersAssigned, averageSolvedPercent, mostSolved, leastSolved }` |
 
 ## Tests
 
@@ -302,10 +356,13 @@ cd server
 npm test
 ```
 
-9 test suites, 95 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
+12 test suites, 131 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
+| `adminAuth.test.js` | admin login (no hash in the answer, `aud` claim), the same 401 for a wrong email and a wrong password, `/me`, no admin register route, a user token is refused on admin routes and an admin token on user routes, forged and wrong-audience tokens, every admin route answers 401 without a token |
+| `problemSets.test.js` | create a set (bad rows reported by row number, duplicate name 409), item add, edit and remove, publish (todo problems with `source`, publishing twice adds nothing, republish adds only new items, user progress survives, same-title skip), auto-assign for new accounts, unpublish, delete only when unpublished, counts-only statistics, the user side (set name, `/problems/sets`, `?set=` filter, `source` cannot be forged) |
+| `dbGuard.test.js` | the rule that stops `seed:demo` and `create:admin` from running on a database whose name does not end in `_dev` (name read from the connection string, refused without `--allow-live`, allowed with it). It never connects to a database |
 | `rateLimit.test.js` | a limiter built with a limit of 2 answers the 3rd request with 429 in our error shape; the normal limiter is switched off when `NODE_ENV` is "test" so the other tests can log in freely; `trust proxy` is on only in production |
 | `auth.test.js` | register (valid, lower-cased email, each validation message, duplicate 409, no password hash in any response), login (wrong password and wrong email give the same 401), `/me`, every private route answers 401 without a token, and user A cannot read, edit or delete user B's drives or problems (404), including the stats, the import and the prep route |
 | `drives.test.js` | health check, create and validation, duplicate (409), bad and unknown ids, update validators, stage change, delete, the upcoming list, the 8 LPA flag, the unknown-route 404 |
@@ -316,7 +373,7 @@ npm test
 | `separation.test.js` | the server import boundaries between drive code and problem code |
 | `separationData.test.js` | with real data: deleting a drive leaves every problem untouched |
 
-The client has a few tests of its own for the CSV parser (quoted fields, line breaks, escaped quotes, byte order mark, blank lines), the sheet mapping (every topic, Done to status, missing columns, more than 500 rows) the page-number helper and the login form rules. They use Node's built-in test runner, so no extra library:
+The client has a few tests of its own for the CSV parser (quoted fields, line breaks, escaped quotes, byte order mark, blank lines), the sheet mapping (every topic, Done to status, missing columns, more than 500 rows), the page-number helper, the login form rules and the problem-set CSV helper (Done column ignored, bad rows named). They use Node's built-in test runner, so no extra library:
 
 ```bash
 cd client
@@ -440,6 +497,7 @@ Every error has the same shape, so the client handles them in one place:
 
 - **The token is kept in localStorage.** Any script that runs on the page (an XSS bug) could read it. An httpOnly cookie would be safer, but needs CSRF protection and more setup.
 - **The login limit is per IP address and kept in the server's memory.** It starts again when the server restarts, and several servers would each count on their own. Behind a proxy or host, Express needs `trust proxy` set, or every visitor looks like the same address. Only login and register are limited, not the other routes.
+- **Admin limits.** There is no password change or reset for admins, and a token stays valid for 1 day. An admin token is kept in localStorage too. Publishing handles users in batches of 200 in one request, which is fine for a small user base but would need a background job for a very large one.
 - **No password reset.** A forgotten password cannot be recovered, and an email cannot be changed.
 - **A token stays valid for 7 days** and cannot be cancelled early. Log out only forgets it in the browser.
 - **Pages are cut in the browser.** The Problems table shows 20 rows per page, but the server still sends the whole list, and the practice overview and the stats load all problems into memory. The drives list has no pages.
@@ -450,7 +508,7 @@ Every error has the same shape, so the client handles them in one place:
 - **Topics, levels and stages are copied** into the client from the server. Nothing checks automatically that the two copies match.
 - **Weakest-topic ties follow the topic list order.** When two topics have the same score, the one earlier in the list is shown first.
 - **The theme ripple does not show in Firefox.** The theme still switches, just without the animation.
-- **Few client-side tests.** Only the CSV parser, the sheet mapping, the page-number helper and the login form rules have client tests. The pages and components were checked by hand in the browser.
+- **Few client-side tests.** Only the CSV parser, the sheet mapping, the page-number helper, the login form rules and the set-import helper have client tests. The pages and components (including the admin pages) were checked by hand in the browser.
 - **The import matches on the title only.** Two different problems with the same title count as one: the second is skipped. Titles are compared after trimming and ignoring capital letters, not by link.
 - **One import is one request of at most 500 rows.** A bigger file has to be split. The sheet's topic and difficulty names are mapped in the browser (`problemImport.js`); a name that is not in the list is reported as an error for that row.
 - **The Done checkbox knows two states.** Unticking sets a problem to `todo`, so an `attempted` problem loses that status. "Remaining" counts everything that is not solved (todo and attempted).

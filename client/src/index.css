@@ -1536,3 +1536,74 @@ textarea[aria-invalid='true'] {
     display: none;
   }
 }
+
+/* ---------- Problem sets: the user's tag and the admin pages ---------- */
+/* "From: Top 80 DSA" under a problem's title. Only theme variables, so it follows light and dark. */
+.set-tag {
+  display: block;
+  margin-top: 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.page-header h1 .badge {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  vertical-align: middle;
+}
+
+/* A short status line, like "Published to 12 users". */
+.notice {
+  margin-bottom: 1rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.stats-columns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  .stats-columns {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.stats-columns h4 {
+  margin-bottom: 0.5rem;
+}
+
+.stats-list {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.stats-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.375rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.stats-count {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.page-header .form-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 639px) {
+  .page-header {
+    flex-wrap: wrap;
+  }
+}

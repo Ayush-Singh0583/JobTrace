@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteProblem, getProblems, setProblemStatus } from '../api/problems'
+import { deleteProblem, getMyProblemSets, getProblems, setProblemStatus } from '../api/problems'
 import { LEVELS, PROBLEM_STATUSES, TOPICS } from '../constants'
 import { formatLevel, formatStatus, formatTopic } from '../utils/format'
 import { PAGE_SIZE, countPages } from '../utils/pagination'
@@ -18,6 +18,8 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   const [topic, setTopic] = useState('') // '' means "all topics"
   const [level, setLevel] = useState('') // '' means "all levels"
   const [status, setStatus] = useState('') // '' means "all statuses"
+  const [setFilter, setSetFilter] = useState('') // id of a problem set, '' means "all problems"
+  const [mySets, setMySets] = useState([]) // the problem sets this user has problems from
   const [page, setPage] = useState(1) // which page of the table is shown (1 is the first)
   const topRef = useRef(null) // the top of this list, to scroll back to when the page changes
   const [problems, setProblems] = useState([])
@@ -41,7 +43,7 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
   useEffect(() => {
     let ignore = false // stops an older, slower answer from overwriting a newer one
 
-    getProblems({ topic, level, status })
+    getProblems({ topic, level, status, set: setFilter })
       .then((data) => {
         if (!ignore) {
           setProblems(data)
@@ -58,7 +60,22 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     return () => {
       ignore = true
     }
-  }, [topic, level, status, refreshKey, reloadCount])
+  }, [topic, level, status, setFilter, refreshKey, reloadCount])
+
+  // Which problem sets does this user have problems from? That fills the "Set" filter, which only
+  // appears when there is at least one. If this call fails the filter is simply not shown: the list
+  // itself has its own error handling above.
+  useEffect(() => {
+    let ignore = false
+    getMyProblemSets()
+      .then((data) => {
+        if (!ignore) setMySets(data)
+      })
+      .catch(() => {})
+    return () => {
+      ignore = true
+    }
+  }, [refreshKey, reloadCount])
 
   // The handlers (not the effect) switch Loading on, as on the drives page.
   // A new filter gives a new list, so we go back to its first page.
@@ -83,12 +100,20 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     setStatus(newStatus)
   }
 
+  function changeSetFilter(newSet) {
+    setLoading(true)
+    setError('')
+    setPage(1)
+    setSetFilter(newSet)
+  }
+
   function clearFilters() {
     setLoading(true)
     setError('')
     setTopic('')
     setLevel('')
     setStatus('')
+    setSetFilter('')
     setPage(1)
   }
 
@@ -159,7 +184,7 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
     }
   }
 
-  const hasFilter = topic !== '' || level !== '' || status !== ''
+  const hasFilter = topic !== '' || level !== '' || status !== '' || setFilter !== ''
 
   // The table shows one page at a time. After a delete the list can get shorter than the page
   // we were on, so the page is never allowed past the last one.
@@ -245,6 +270,19 @@ function ProblemList({ refreshKey, onEdit, onChanged }) {
             ))}
           </select>
         </div>
+        {mySets.length > 0 && (
+          <div className="filter">
+            <label htmlFor="set-filter">Set</label>
+            <select id="set-filter" value={setFilter} onChange={(event) => changeSetFilter(event.target.value)}>
+              <option value="">All problems</option>
+              {mySets.map((s) => (
+                <option key={s._id} value={s._id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {toggleError && <ErrorMessage message={toggleError} />}

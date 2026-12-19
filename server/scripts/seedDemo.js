@@ -9,6 +9,9 @@
 // on a database that has real entries. (It never touches MONGO_URI_TEST, it does not drop the
 // database, and other users' accounts are kept.)
 //
+// It refuses to run unless the database name ends in "_dev". To run it on another database on
+// purpose, add --allow-live:  npm run seed:demo -- --allow-live  (see scripts/dbGuard.js).
+//
 // Every company is fictional and every date is worked out from today, so the data always looks
 // current: deadlines fall in the next 3 weeks, and problems were solved over the last 2 weeks.
 const path = require('path');
@@ -18,6 +21,7 @@ const Drive = require('../src/models/Drive');
 const Problem = require('../src/models/Problem');
 const User = require('../src/models/User');
 const bcrypt = require('bcryptjs');
+const { assertSafeDatabase, databaseNameFromUri } = require('./dbGuard');
 
 const DEMO_EMAIL = 'demo@jobtrace.local';
 const DEMO_PASSWORD = 'demo12345';
@@ -155,8 +159,11 @@ async function seed() {
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI is missing. Add it to server/.env (see .env.example).');
   }
+  // Check the database name before connecting, and again with the name MongoDB really uses.
+  assertSafeDatabase(databaseNameFromUri(process.env.MONGO_URI), process.argv.slice(2));
   await mongoose.connect(process.env.MONGO_URI);
   console.log(`Connected to database "${mongoose.connection.name}".`);
+  assertSafeDatabase(mongoose.connection.name, process.argv.slice(2));
 
   // Clear first, then fill. insertMany runs the model's validation rules, so bad demo data would throw.
   const removedDrives = await Drive.deleteMany({});

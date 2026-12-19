@@ -14,6 +14,14 @@ async function start() {
     if (!process.env.JWT_SECRET) {
       throw new Error('JWT_SECRET is missing. Add it to server/.env (see .env.example).');
     }
+    // Admin tokens need their own secret, and it must not be the same text as the user secret,
+    // otherwise the two kinds of token would not be separate any more.
+    if (!process.env.ADMIN_JWT_SECRET) {
+      throw new Error('ADMIN_JWT_SECRET is missing. Add it to server/.env (see .env.example).');
+    }
+    if (process.env.ADMIN_JWT_SECRET === process.env.JWT_SECRET) {
+      throw new Error('ADMIN_JWT_SECRET must be different from JWT_SECRET.');
+    }
     await connectDB(process.env.MONGO_URI);
     // Older databases still have the old unique index (company + role for everyone). This makes the
     // database match the model: it adds the new index (user + company + role) and drops the old one.

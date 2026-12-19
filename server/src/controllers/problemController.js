@@ -1,4 +1,5 @@
 const Problem = require('../models/Problem');
+const ProblemSet = require('../models/ProblemSet');
 const { TOPICS, LEVELS, PROBLEM_STATUSES, MAX_IMPORT_ROWS } = require('../config/constants');
 const { countSolved, countAll, weakestTopics } = require('../utils/prep');
 const { todayPlainDate } = require('../utils/plainDate');
@@ -11,7 +12,20 @@ function sendError(res, status, message) {
   return res.status(status).json({ error: { message, details: null } });
 }
 
-// GET /api/problems?topic=graphs&level=hard&status=todo -> newest first. All three filters are optional.
+// A problem that came from a published set has source: { setId, itemId }. Only an admin's publish
+// can set it, so it is removed from anything a user sends.
+function withoutSource(body) {
+  const clean = { ...body };
+  delete clean.source;
+  return clean;
+}
+
+// Adds the set's name to a problem's source (source.setId becomes { _id, name }), so the client can
+// show "From: <set name>". If the set was deleted, setId is null and the problem simply has no tag.
+const SET_NAME = { path: 'source.setId', select: 'name' };
+
+// GET /api/problems?topic=graphs&level=hard&status=todo&set=<setId> -> newest first. All filters are optional.
+// "set" means: only the problems that came from that problem set.
 async function getProblems(req, res) {
   const filter = { user: req.user._id };
 
@@ -36,11 +50,25 @@ async function getProblems(req, res) {
     filter.status = req.query.status;
   }
 
+  if (req.query.set) {
+    filter['source.setId'] = req.query.set; // a badly formed id becomes a 400 (CastError)
+  }
+
   // -1 means descending: the most recently solved problem first. A "todo" problem has no date, so
   // those come last. For the same day (or no date) the lower sheet number comes first, which keeps
   // an imported sheet in its own order; after that, the newest entry first.
-  const problems = await Problem.find(filter).sort({ solvedOn: -1, number: 1, createdAt: -1 });
+  const problems = await Problem.find(filter)
+    .sort({ solvedOn: -1, number: 1, createdAt: -1 })
+    .populate(SET_NAME);
   res.json(problems);
+}
+
+// GET /api/problems/sets -> the problem sets this user has problems from: [{ _id, name }].
+// It fills the "set" filter on the Problems page.
+async function getMySets(req, res) {
+  const setIds = await Problem.distinct('source.setId', { user: req.user._id });
+  const sets = await ProblemSet.find({ _id: { $in: setIds } }, 'name').sort({ name: 1 });
+  res.json(sets);
 }
 
 // GET /api/problems/stats -> solved counts per topic and level, the weakest topics, and the
@@ -78,7 +106,7 @@ async function getProblemStats(req, res) {
 // POST /api/problems -> log a problem. 201 means "created".
 async function createProblem(req, res) {
   // The owner is set from the token. Whatever the request body says about "user" is overwritten.
-  const problem = await Problem.create({ ...req.body, user: req.user._id });
+  const problem = await Problem.create({ ...withoutSource(req.body), user: req.user._id });
   res.status(201).json(problem);
 }
 
@@ -91,7 +119,7 @@ async function updateProblem(req, res) {
     return sendError(res, 404, 'Problem not found');
   }
 
-  const changes = req.body ?? {};
+  const changes = withoutSource(req.body ?? {});
   problem.set({ ...changes, user: req.user._id }); // "user" is set again so the problem cannot be handed over
   // The date follows the status. A todo has none; moving a todo to solved or attempted gives it
   // today's date unless the request sent one. (An explicit null is left alone: it is an error.)
@@ -102,6 +130,7 @@ async function updateProblem(req, res) {
   }
 
   await problem.save();
+  await problem.populate(SET_NAME); // keep the "From: set" name in the answer
   res.json(problem);
 }
 
@@ -128,6 +157,7 @@ async function updateProblemStatus(req, res) {
   }
 
   await problem.save();
+  await problem.populate(SET_NAME); // keep the "From: set" name in the answer
   res.json(problem);
 }
 
@@ -213,6 +243,7 @@ async function importProblems(req, res) {
 module.exports = {
   getProblems,
   getProblemStats,
+  getMySets,
   createProblem,
   importProblems,
   updateProblem,

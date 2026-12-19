@@ -7,7 +7,8 @@ async function connectDB(uri) {
     throw new Error('MongoDB connection string is missing. Check your .env file.');
   }
   await mongoose.connect(uri);
-  console.log('MongoDB connected');
+  // The name is printed so it is always clear which database this run is using (dev, test or live).
+  console.log(`MongoDB connected (database: "${mongoose.connection.name}")`);
 }
 
 module.exports = connectDB;

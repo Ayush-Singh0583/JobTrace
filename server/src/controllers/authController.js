@@ -1,10 +1,10 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { signToken } = require('../utils/token');
+const { assignPublishedSets } = require('../utils/publishSet');
+const { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } = require('../config/constants');
 
 const SALT_ROUNDS = 10; // how much work bcrypt does. More rounds = slower to hash and slower to crack.
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 72; // bcrypt only reads the first 72 characters, so longer is pointless
 
 // A hash of a password nobody has. A login for an email that does not exist still runs one bcrypt
 // check against this, so that case takes as long as a wrong password and the time does not give
@@ -59,6 +59,14 @@ async function register(req, res) {
 
   user.passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
   await user.save();
+
+  // A new account starts with every published problem set that the admin marked "auto-assign".
+  // If this fails the account is still fine (the admin can publish again later), so it is only logged.
+  try {
+    await assignPublishedSets(user._id);
+  } catch (err) {
+    console.error('Could not assign the published problem sets:', err.message);
+  }
 
   res.status(201).json({ token: signToken(user._id), user });
 }

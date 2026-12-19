@@ -7,7 +7,7 @@ import ErrorMessage from './ErrorMessage'
 //   validate   (values) => { field: message }, run before anything is sent
 //   onSubmit   async (values) => ... ; if it throws an ApiError, its message and field details are shown
 //   submitText the button text, e.g. "Log in"
-//   footer     { text, linkText, to }, e.g. "No account yet?" + "Create one"
+//   footer     optional. { text, linkText, to }, e.g. "No account yet?" + "Create one" (the admin login has none)
 function AuthForm({ title, fields, validate, onSubmit, submitText, busyText, footer }) {
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, ''])))
   const [errors, setErrors] = useState({})
@@ -84,9 +84,11 @@ function AuthForm({ title, fields, validate, onSubmit, submitText, busyText, foo
           </button>
         </div>
       </form>
-      <p className="auth-switch">
-        {footer.text} <Link to={footer.to}>{footer.linkText}</Link>
-      </p>
+      {footer && (
+        <p className="auth-switch">
+          {footer.text} <Link to={footer.to}>{footer.linkText}</Link>
+        </p>
+      )}
     </div>
   )
 }

@@ -31,6 +31,12 @@ const problemSchema = new mongoose.Schema(
       required: [true, 'User is required'],
       index: true,
     },
+    // Set only when the problem came from a published problem set (see ProblemSet and publishSet.js).
+    // Users cannot set it: the controllers drop it from every request body.
+    source: {
+      setId: { type: mongoose.Schema.Types.ObjectId, ref: 'ProblemSet' },
+      itemId: { type: mongoose.Schema.Types.ObjectId },
+    },
     title: {
       type: String,
       required: [true, 'Title is required'],
@@ -114,6 +120,14 @@ const problemSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+// One copy of a set item per user. This is what makes publishing twice safe: the second time, the
+// copies a user already has are rejected by this index, and so nothing is duplicated or reset.
+// "partial" means problems without a source (the ones the user logged) are not in the index.
+problemSchema.index(
+  { user: 1, 'source.itemId': 1 },
+  { unique: true, partialFilterExpression: { 'source.itemId': { $exists: true } } }
 );
 
 module.exports = mongoose.model('Problem', problemSchema);
