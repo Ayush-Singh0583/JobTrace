@@ -4,8 +4,8 @@ A placement drive tracker that warns about drives at or above 8 LPA, with a DSA 
 
 ## Live demo
 
-- **App:** `<your-vercel-url>`
-- **API:** `<your-render-url>/api` (health check: `<your-render-url>/api/health`)
+- **App:** https://jobtrace.ayushcodes.me
+- **API:** https://jobtrace-api.onrender.com/api (health check: https://jobtrace-api.onrender.com/api/health)
 - **Demo login:** `demo@jobtrace.local` / `demo12345`
 
 The API runs on a free Render server. After a quiet period it goes to sleep, so **the first request can take about a minute** while it wakes up. If the login seems stuck, wait a minute and try again.
@@ -287,7 +287,7 @@ The API goes on Render (a Web Service) and the client on Vercel (a static site).
 | `NODE_ENV` | `production`. This turns on `trust proxy`, so the login rate limit sees each visitor's real IP address instead of Render's |
 | `MONGO_URI` | the connection string of the app's database |
 | `JWT_SECRET` | a long random text |
-| `CLIENT_ORIGIN` | the exact address of the Vercel app, for example `https://jobtrace.vercel.app` (no slash at the end) |
+| `CLIENT_ORIGIN` | the exact address of the Vercel app, for example `https://jobtrace.ayushcodes.me` (no slash at the end). The server allows one address only, so the app must be opened at exactly that address |
 
 `PORT` is set by Render. In Atlas, allow Render to connect (Network Access).
 
