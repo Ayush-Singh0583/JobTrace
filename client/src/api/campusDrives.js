@@ -11,3 +11,14 @@ export function getCampusDrives() {
 export function trackCampusDrive(id) {
   return request(`/campus-drives/${id}/track`, { method: 'POST' })
 }
+
+// "Apply via placement office": the office gets a copy of the student's profile, the drive is tracked
+// and moved to Applied. Answers { application, drive }.
+export function applyToCampusDrive(id) {
+  return request(`/campus-drives/${id}/apply`, { method: 'POST' })
+}
+
+// Take the application back (until the deadline has passed).
+export function withdrawFromCampusDrive(id) {
+  return request(`/campus-drives/${id}/withdraw`, { method: 'POST' })
+}

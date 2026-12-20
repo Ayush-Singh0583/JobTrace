@@ -81,7 +81,7 @@ describe('user tokens and admin tokens do not cross over', () => {
 
   test('7. an ADMIN token gets 401 on the user routes', async () => {
     const { api } = await loginAsAdmin(app);
-    for (const path of ['/api/auth/me', '/api/drives', '/api/drives/upcoming', '/api/campus-drives', '/api/problems', '/api/problems/stats', '/api/problems/sets']) {
+    for (const path of ['/api/auth/me', '/api/drives', '/api/drives/upcoming', '/api/campus-drives', '/api/profile', '/api/problems', '/api/problems/stats', '/api/problems/sets']) {
       expect((await api.get(path)).status).toBe(401);
     }
     expect((await api.post('/api/problems').send({ title: 'Two Sum', topic: 'arrays', level: 'easy' })).status).toBe(401);
@@ -143,6 +143,9 @@ describe('user tokens and admin tokens do not cross over', () => {
       request(app).post(`/api/admin/campus-drives/${id}/cancel`),
       request(app).post(`/api/admin/campus-drives/${id}/archive`),
       request(app).get(`/api/admin/campus-drives/${id}/stats`),
+      request(app).get(`/api/admin/campus-drives/${id}/applicants`),
+      request(app).get(`/api/admin/campus-drives/${id}/export`),
+      request(app).get(`/api/admin/campus-drives/${id}/exports`),
     ];
     for (const res of await Promise.all(calls)) {
       expect(res.status).toBe(401);

@@ -35,6 +35,12 @@ function errorHandler(err, req, res, next) {
         error: { message: 'You already have this problem from the set', details: null },
       });
     }
+    // Two requests creating the first profile at the same moment (models/Profile.js: one per user).
+    if (err.keyPattern && err.keyPattern.user && Object.keys(err.keyPattern).length === 1) {
+      return res.status(409).json({
+        error: { message: 'Your profile was saved by another request. Please try again.', details: null },
+      });
+    }
     // Tracking the same campus drive twice (the index in models/Drive.js).
     if (err.keyPattern && err.keyPattern.campusDrive) {
       return res.status(409).json({

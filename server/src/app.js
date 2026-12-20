@@ -5,6 +5,7 @@ const driveRoutes = require('./routes/driveRoutes');
 const problemRoutes = require('./routes/problemRoutes');
 const prepRoutes = require('./routes/prepRoutes');
 const campusDriveRoutes = require('./routes/campusDriveRoutes');
+const profileRoutes = require('./routes/profileRoutes');
 const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const requireAuth = require('./middleware/requireAuth');
@@ -49,6 +50,9 @@ app.use('/api/admin', adminRoutes);
 
 // Every route in driveRoutes.js is served under /api/drives.
 app.use('/api/drives', requireAuth, driveRoutes);
+
+// The student's profile (the details shared with the placement office when applying).
+app.use('/api/profile', requireAuth, profileRoutes);
 
 // What the placement office published, and "Track" (a student's own entry for a campus drive).
 app.use('/api/campus-drives', requireAuth, campusDriveRoutes);

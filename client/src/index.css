@@ -1734,3 +1734,77 @@ textarea[aria-invalid='true'] {
     padding-top: 1.5rem;
   }
 }
+
+/* ---------- Profile and applying through the placement office ---------- */
+/* The Track and Apply buttons side by side on a campus drive. */
+.drive-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* One line under the buttons: why applying is off, or that the student applied. */
+.apply-status {
+  margin: 0.25rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.apply-status a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.apply-status-done {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The wider dialog that lists exactly what is shared with the placement office. */
+.dialog-wide {
+  width: min(520px, calc(100% - 2rem));
+}
+
+.share-list {
+  margin: 0.5rem 0 1rem;
+  padding: 0.5rem 0.875rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.share-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+
+.share-list dt {
+  color: var(--muted);
+}
+
+.share-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Applicants and CSV export (admin) ---------- */
+/* The applicants table scrolls sideways on a narrow screen instead of squeezing nine columns. */
+.applicant-table th,
+.applicant-table td {
+  white-space: nowrap;
+  text-align: left;
+}
+
+.export-actions {
+  margin-top: 0.75rem;
+}
+
+.export-history {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--muted);
+}

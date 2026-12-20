@@ -1,4 +1,4 @@
-import { request } from './client'
+import { request, requestFile } from './client'
 
 // API calls for the admin panel. They all start with /admin, so client.js sends the ADMIN token.
 
@@ -96,4 +96,19 @@ export function changeCampusDriveStatus(id, action) {
 // Counts only: { studentsTracking, byStage: { interested, applied, ... }, applications }
 export function getCampusDriveStats(id) {
   return request(`/admin/campus-drives/${id}/stats`)
+}
+
+// The students who applied through the office: only the profile snapshot they chose to share.
+export function getApplicants(id) {
+  return request(`/admin/campus-drives/${id}/applicants`)
+}
+
+// The applicants as a CSV file (a Blob). The server writes each download to the export log.
+export function downloadApplicantsCsv(id) {
+  return requestFile(`/admin/campus-drives/${id}/export`)
+}
+
+// Who downloaded the applicants of this drive, and when.
+export function getExportHistory(id) {
+  return request(`/admin/campus-drives/${id}/exports`)
 }

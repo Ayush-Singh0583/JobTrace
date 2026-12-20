@@ -26,6 +26,9 @@ router.post('/campus-drives/:id/close', campus.closeCampusDrive);
 router.post('/campus-drives/:id/cancel', campus.cancelCampusDrive);
 router.post('/campus-drives/:id/archive', campus.archiveCampusDrive);
 router.get('/campus-drives/:id/stats', campus.getCampusDriveStats);
+router.get('/campus-drives/:id/applicants', campus.getApplicants);
+router.get('/campus-drives/:id/export', campus.exportApplicants);
+router.get('/campus-drives/:id/exports', campus.getExportHistory);
 
 router.get('/sets', sets.listSets);
 router.post('/sets', sets.createSet);

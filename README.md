@@ -29,7 +29,7 @@ The app has two separate sections, switched from the header.
 ### Placements
 
 - **Dashboard:** deadlines in the next 7 days, and how many drives are at each stage.
-- **Campus drives:** the placement office publishes drives. The **Campus drives** page lists them (newest first) with the deadline, CTC, the 8 LPA badge and who can apply. **Track** adds one to your Drives. The office keeps the details up to date, so a change reaches everyone who tracks it ("Updated by placement office"), and a closed or cancelled drive is clearly marked. You own only the stage and your notes. **Untrack** removes only your entry. See [Campus vs off-campus](#campus-vs-off-campus).
+- **Campus drives:** the placement office publishes drives. The **Campus drives** page lists them (newest first) with the deadline, CTC, the 8 LPA badge and who can apply. **Track** adds one to your Drives. The office keeps the details up to date, so a change reaches everyone who tracks it ("Updated by placement office"), and a closed or cancelled drive is clearly marked. You own only the stage and your notes. **Untrack** removes only your entry. **Apply via placement office** (separate from Track) sends the office a copy of your **Profile** after you confirm exactly what is shared, and **Withdraw** takes it back until the deadline. See [Campus vs off-campus](#campus-vs-off-campus).
 - **Drives with stages:** add, edit and delete your own drives. Each drive moves through `interested → applied → test → interview → offer`, or `rejected`. Every row has a **Campus** or **Off-campus** tag, and the list can be filtered by stage and by source.
 - **8 LPA warning and confirm:** a drive at or above 8 LPA shows a warning. Moving it to "applied" asks for confirmation first.
 - **Calendar:** a month view of every apply deadline and test date. Click a day to see what is on it, click an entry to open the drive.
@@ -139,6 +139,37 @@ JobTrace/
 | `status` | `draft`, `published`, `closed` or `cancelled`, default `draft`. Students see only `published` drives |
 | `publishedAt`, `isArchived` | set by the publish and archive actions |
 
+**Profile** (one per student, private to them)
+
+| Field | Rule |
+|---|---|
+| `user` | required, unique: one profile per student |
+| `fullName` | required, 2 to 80 characters |
+| `usn` | required, 6 to 20 letters and digits, saved in capitals |
+| `branch` | required, 2 to 40 characters |
+| `phone` | required, a 10-digit Indian mobile number (starts with 6, 7, 8 or 9) |
+| `cgpa` | required, 0 to 10, at most 2 decimals |
+| `tenthPercent`, `twelfthPercent` | required, 0 to 100, at most 2 decimals |
+
+The email is not in the profile: it comes from the account. The same rules run in the browser (`client/src/utils/profileValidation.js`) and on the server.
+
+**Application** (a student applied to a campus drive through the office)
+
+| Field | Rule |
+|---|---|
+| `user`, `campusDrive` | required. The pair is unique, so a student has one application per drive |
+| `profileSnapshot` | a **copy** of the profile taken at the moment of applying: `fullName`, `usn`, `branch`, `phone`, `email`, `cgpa`, `tenthPercent`, `twelfthPercent`. Later profile edits do not change it |
+| `appliedAt` | when they applied (set again if they withdraw and apply again) |
+| `status` | `applied` or `withdrawn`. A withdrawn application is left out of everything the office sees |
+
+**ExportLog** (one row each time an admin downloads a drive's applicants as CSV)
+
+| Field | Rule |
+|---|---|
+| `admin`, `campusDrive` | required: who downloaded, and for which drive |
+| `rowCount` | how many students were in the file |
+| `exportedAt` | the time of the download |
+
 **Problem**
 
 | Field | Rule |
@@ -177,7 +208,10 @@ Base path: `/api`. Every route except `/health`, `/auth/register` and `/auth/log
 | `POST /auth/login` | Body: `{ email, password }`. Answers `{ token, user }`. A wrong email and a wrong password give the same message | 200 | 400 missing field, 401 wrong email or password |
 | `GET /auth/me` | The logged-in user: `{ user }` | 200 | 401 |
 | `GET /drives?stage=&source=` | All your drives (campus and off-campus), earliest deadline first. Optional filters. A campus drive comes with the office's fields filled in, plus `campusStatus`, `officeUpdated`, `eligibility` | 200 | 400 unknown stage or source |
-| `GET /campus-drives` | The drives the placement office published, newest first. Each has `tracked`: the id of your own entry, or `null` | 200 | |
+| `GET /campus-drives` | The drives the placement office published, newest first. Each has `tracked` (the id of your own entry, or `null`), `application` (`applied`, `withdrawn` or `null`) and `applyBlockedReason` (why you cannot apply right now, or `null`) | 200 | |
+| `GET /profile`, `PUT /profile` | Read your profile (`{ profile, email, isComplete }`, `profile` is `null` until saved) and save it (all 7 fields required) | 200 | 400 validation (a message for each field) |
+| `POST /campus-drives/:id/apply` | Apply via the placement office: saves the snapshot, tracks the drive and moves it to `applied` (a drive already further along stays where it is). Answers `{ application, drive }` | 201 | 400 incomplete profile, deadline passed, drive not published (closed or cancelled), branch not allowed, CGPA below the minimum; 404 draft, archived or unknown; 409 already applied |
+| `POST /campus-drives/:id/withdraw` | Take the application back. The stage goes from `applied` back to `interested` | 200 | 400 deadline passed, 404 no application |
 | `POST /campus-drives/:id/track` | Start tracking a published drive. Answers your own drive entry | 201 | 400 bad id, 404 not found, draft or archived, 409 already tracking, or the drive is closed or cancelled |
 | `GET /drives/upcoming?days=7` | Drives still at `interested` with a deadline in the next N days | 200 | 400 bad `days` |
 | `GET /drives/:id` | One drive | 200 | 400 bad id, 404 not found |
@@ -245,6 +279,8 @@ npm run seed:demo
 ```
 
 It creates a demo user and gives it all the demo data. **Demo login: `demo@jobtrace.local` / `demo12345`**. It adds 6 drives from made-up companies (such as "Acme Labs" and "Northwind Systems") and 20 practice problems (12 solved, 8 still on the to-do list), with dates counted from today. **It first deletes every drive and every problem in the database that `MONGO_URI` points to** (whoever owns them), so only run it on a database you are happy to clear. It never touches the test database. As a safety net it **refuses to run unless the database name ends in `_dev`** (for example `placement_prep_dev`); to run it on another database on purpose, add `--allow-live`: `npm run seed:demo -- --allow-live`.
+
+To see the placement office with some data, run `npm run seed:office` (same safety rule: only on a database whose name ends in `_dev`). It makes 5 made-up students (`asha`, `bhavya`, `chirag`, `divya`, `esha` `@office-demo.local`, password in `server/scripts/seedOffice.js`) with complete profiles and 3 published campus drives (9 LPA, one with a coding test, one for ISE with a CGPA of at least 8.0), and some applications: one student applies and withdraws, one only tracks, two are refused by the eligibility rules. Running it again replaces only what it made.
 
 ## Run
 
@@ -321,7 +357,7 @@ The file `render.yaml` in the repository root describes this service (folder, co
 
 The admin panel is the **placement office**. It has a sidebar with **Overview** (totals: students, published drives, problem sets, applications), **Campus drives** and **Problem sets**. Admins and students are completely separate: different collection, different login, different token, different pages.
 
-**Privacy.** An admin never sees a student's drives, stages, notes or problems. The office sees counts (for example "12 students track this drive, 3 at Applied") and nothing that says who. There is no admin route that lists students or their drives.
+**Privacy.** An admin never sees a student's drives, stages, notes or problems. The office sees counts (for example "12 students track this drive, 3 at Applied"). The **only** personal data it can see is the profile snapshot a student chose to share by applying to a specific campus drive (see [Privacy: what is shared, and when](#privacy-what-is-shared-and-when)). There is no admin route that lists students, profiles or a student's drives.
 
 **Making an admin.** There is no sign-up page and no API route for it. Admins are made only from the server's terminal:
 
@@ -344,8 +380,21 @@ It asks for the password twice (typed hidden, 8 to 72 characters), stores only a
 
 - **Campus drive:** made by the office in **Campus drives**. It starts as a **draft** (students cannot see it). **Publish** makes it visible; **Close** (applications are over) or **Cancel** (called off) end it; an ended drive can then be **archived** (hidden from the office's normal list). A published drive is never deleted, because students may be tracking it: only a draft can be deleted. A published drive can still be edited, a closed or cancelled one cannot.
 - **Track:** a student's **Track** button creates their own drive entry with `source: "campus"` and a `campusDrive` pointer (one per student and campus drive). The entry stores only the student's part: the stage (starts at `interested`) and notes. The official fields (company, role, CTC, stipend, deadline, test date, coding test, link, description, eligibility) are read from the campus drive each time (`populate`), so an office change reaches every tracker at once. The server ignores any attempt to change official fields, `source` or `campusDrive` from the student's side. **Untrack** (the delete button) removes only that student's entry.
+- **Applying through the office** is a separate button from Track. Before anything is sent, the student sees a dialog listing exactly the 8 fields that will be shared (name, USN, branch, phone, email, CGPA, 10th %, 12th %), and the 8 LPA warning when it applies. On confirm the server saves an `Application` with a **copy** of the profile, tracks the drive if it is not tracked yet, and sets the stage to `applied`. The server refuses (with a plain message) when: the profile is incomplete, the deadline has passed (the deadline day itself is still open), the drive is not published (closed, cancelled, draft, archived), the branch is not in the drive's list (capitals ignored), or the CGPA is below the minimum. Applying twice is a 409. The Campus drives page shows the same reason under the disabled button.
+- **Withdraw** works until the deadline passes. The application is marked `withdrawn`, the office no longer sees it (it is not in the applicants list or the application counts), and the stage goes back to `interested`. The student can apply again, with a fresh copy of their profile.
+- **What the office receives:** the office reads applicants from `GET /api/admin/campus-drives/:id/applicants`: the snapshot fields and the time applied, in the order they applied. No user id, and nothing from the student's drives, notes or problems. A student who only tracks a drive, or who edits their profile after applying, changes nothing the office has.
+- **Applicants and CSV export.** The office's drive page has an **Applicants** table (name, USN, branch, phone, email, CGPA, 10th %, 12th %, applied at; the order they applied) and a **Download CSV** button. The CSV has those same 9 columns and exactly the same people as the table (withdrawn students are not in either). Every download is first written to the **export log** (which admin, which drive, when, how many students); if the log cannot be saved, no file is sent. The drive page shows the **Export history** (time, admin name, number of students).
+- **CSV formula protection.** A spreadsheet runs a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return as a formula, so a student could save a name like `=HYPERLINK(...)` that runs on the office's computer. Any such cell is written with a `'` in front (`'=1+1`), which the spreadsheet shows as plain text. Cells with a comma, a quote or a line break are wrapped in quotes, and the file starts with a UTF-8 marker so Excel reads accents correctly. The file name is built from letters, digits and dashes only.
 - **Off-campus drive:** what the student adds with the existing form. `source: "offcampus"`, fully editable. Both kinds appear in the Drives list (tag and source filter), the dashboard, the upcoming list, the calendar and the test-prep panel. The 8 LPA confirm works for both. A cancelled or closed campus drive is left out of the upcoming list.
 - **Office stats for one drive** are counts only: students tracking, the number at each stage, and applications.
+
+### Privacy: what is shared, and when
+
+- **Nothing is shared by having an account.** A student's profile, drives, stages, notes and problems are private to them. The admin side has no route that lists students, profiles or a student's drives, and an admin token is refused on every student route (and the other way round).
+- **Tracking shares nothing.** The office only gets a count ("12 students track this drive").
+- **Applying shares one copy.** When a student presses **Apply via placement office** and confirms the dialog, a **snapshot** of 8 fields (name, USN, branch, phone, email, CGPA, 10th %, 12th %) is saved with that application. The office can read it only for that drive. Later edits to the profile do not change it.
+- **Withdrawing takes it back** until the deadline: the application leaves the office's list, counts and CSV exports. (A file that was already downloaded stays downloaded, which is why every export is logged.)
+- **The office never sees** which students only track a drive, their stages, notes or practice problems.
 
 **Problem sets.** A set has a name, a description, a list of questions (title, topic, level, and optionally #, link, companies, remarks), a Published flag and an "auto-assign to new users" flag. In `/admin` you can make a set from a CSV file (same sheet columns as the user import; the Done column is ignored; a preview shows what was found and which rows cannot be used), edit its details, add, edit and remove questions, publish, unpublish, and delete it. A set can only be deleted when it is not published.
 
@@ -372,7 +421,10 @@ It asks for the password twice (typed hidden, 8 to 72 characters), stores only a
 | `POST /campus-drives` | Make a drive (always a draft). 400 for rule errors |
 | `GET`, `PUT`, `DELETE /campus-drives/:id` | View; change (draft or published only, 409 otherwise); delete (drafts only, 409 otherwise) |
 | `POST /campus-drives/:id/publish`, `/close`, `/cancel`, `/archive` | Change the status. 409 when the drive is not in the right status (publish: draft; close and cancel: published; archive: closed or cancelled) |
-| `GET /campus-drives/:id/stats` | Counts only: `{ studentsTracking, byStage, applications }` |
+| `GET /campus-drives/:id/stats` | Counts only: `{ studentsTracking, byStage, applications }`. `applications` leaves out withdrawn ones |
+| `GET /campus-drives/:id/export` | The applicants as a CSV file (`text/csv`, a download). Written to the export log first. 404 unknown drive, 400 bad id |
+| `GET /campus-drives/:id/exports` | Export history, newest first: `{ exportedAt, rowCount, adminName }` (at most 50) |
+| `GET /campus-drives/:id/applicants` | The students who applied (not the withdrawn ones): `fullName`, `usn`, `branch`, `phone`, `email`, `cgpa`, `tenthPercent`, `twelfthPercent`, `appliedAt`. The only personal data the office can read |
 | `GET /sets`, `POST /sets` | List sets (with `itemCount`). Create from `{ name, description, autoAssignNewUsers, items }`; answers `{ set, errors: [{ row, message }] }` and leaves out bad rows. 409 if the name exists |
 | `GET /sets/:id`, `PUT /sets/:id`, `DELETE /sets/:id` | View (with `usersTotal`), change name, description or auto-assign, delete (409 if still published) |
 | `POST /sets/:id/items`, `PUT` and `DELETE /sets/:id/items/:itemId` | Add, change, remove a question (409 for a repeated title) |
@@ -386,11 +438,13 @@ cd server
 npm test
 ```
 
-13 test suites, 153 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
+15 test suites, 184 tests. Every test registers a fresh user and logs in first. They run against a real MongoDB database, one test file at a time.
 
 | Suite | What it covers |
 |---|---|
 | `adminAuth.test.js` | admin login (no hash in the answer, `aud` claim), the same 401 for a wrong email and a wrong password, `/me`, no admin register route, a user token is refused on admin routes and an admin token on user routes, forged and wrong-audience tokens, every admin route answers 401 without a token |
+| `applicantExport.test.js` | the CSV helper (formula characters, quotes, commas, line breaks), the export (header and rows match the table, `=1+1` and `@SUM` are escaped, withdrawn and tracking-only students are left out, only the 9 columns, empty drive, unknown drive, safe file name), the export history (every download logged with admin, drive, time and count, per drive, newest first, no file when the log cannot be saved) and access (a student token is refused, an admin token cannot read any student route, no admin route lists students) |
+| `applications.test.js` | the profile (every rule, edges, own profile only, email from the account), applying (snapshot, tracks and moves to applied, a drive further along is not moved back, twice is 409 even for two clicks at once, incomplete profile, deadline, CGPA and branch, closed, cancelled, draft and archived drives, the reasons shown in the list), withdrawing (off the office's list and counts, stage back, not after the deadline, apply again with a new copy) and privacy (the applicants list holds only snapshot fields and does not follow later profile edits; user and admin tokens cannot cross over) |
 | `campusDrives.test.js` | making and running a campus drive (rules, draft, publish, close, cancel, archive, delete only drafts), the student list and Track (twice does not duplicate, a student cannot change official fields, office changes and closing reach trackers, untrack removes only your entry, off-campus drives and the source filter, old drives without a source), and privacy (the stats hold no ids, names or notes; no admin route lists students; user and admin tokens cannot cross over) |
 | `problemSets.test.js` | create a set (bad rows reported by row number, duplicate name 409), item add, edit and remove, publish (todo problems with `source`, publishing twice adds nothing, republish adds only new items, user progress survives, same-title skip), auto-assign for new accounts, unpublish, delete only when unpublished, counts-only statistics, the user side (set name, `/problems/sets`, `?set=` filter, `source` cannot be forged) |
 | `dbGuard.test.js` | the rule that stops `seed:demo` and `create:admin` from running on a database whose name does not end in `_dev` (name read from the connection string, refused without `--allow-live`, allowed with it). It never connects to a database |

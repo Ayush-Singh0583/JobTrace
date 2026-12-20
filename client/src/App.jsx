@@ -2,6 +2,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-ro
 import DashboardPage from './pages/DashboardPage'
 import DrivesPage from './pages/DrivesPage'
 import CampusDrivesPage from './pages/CampusDrivesPage'
+import ProfilePage from './pages/ProfilePage'
 import CalendarPage from './pages/CalendarPage'
 import DriveDetailPage from './pages/DriveDetailPage'
 import DriveFormPage from './pages/DriveFormPage'
@@ -28,6 +29,7 @@ const SECTIONS = [
       { to: '/campus', label: 'Campus drives' },
       { to: '/drives', label: 'My drives' },
       { to: '/calendar', label: 'Calendar' },
+      { to: '/profile', label: 'Profile' },
     ],
   },
   {
@@ -106,6 +108,7 @@ function AppLayout() {
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/campus" element={<CampusDrivesPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
           <Route path="/drives" element={<DrivesPage />} />
           {/* React Router prefers the fixed word "new" over ":id", so the order here does not matter
               (unlike Express, where /upcoming must come before /:id). */}

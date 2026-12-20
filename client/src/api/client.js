@@ -83,3 +83,31 @@ export async function request(path, { method = 'GET', body } = {}) {
 
   return data;
 }
+
+// Like request(), but for a FILE (the CSV export): answers the file as a Blob.
+// It uses the admin token (the export is an /admin route) and gives the same readable errors.
+export async function requestFile(path) {
+  const token = getAdminToken();
+  let response;
+  try {
+    response = await fetch(BASE_URL + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    throw new ApiError("Can't reach the server. Check that it is running, then try again.", 0);
+  }
+  if (response.status === 401) {
+    clearAdminToken();
+    if (window.location.pathname !== '/admin/login') {
+      window.location.assign('/admin/login');
+    }
+  }
+  if (!response.ok) {
+    let message = `Something went wrong (error ${response.status}).`;
+    try {
+      message = (await response.json()).error.message || message;
+    } catch {
+      // not JSON: keep the generic message
+    }
+    throw new ApiError(message, response.status);
+  }
+  return response.blob();
+}
