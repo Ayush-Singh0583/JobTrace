@@ -1,7 +1,8 @@
 // The app has two sections: the drive tracker and the DSA practice log.
 // This test reads the source files (it does not start the app or touch the database) and checks
-// that the two sections do not import each other. The one allowed meeting point is
-// controllers/prepController.js, which serves GET /api/drives/:id/prep.
+// that the two sections do not import each other. There are two allowed meeting points:
+// controllers/prepController.js, which serves GET /api/drives/:id/prep, and
+// controllers/accountController.js, which deletes a whole account.
 const fs = require('fs');
 const path = require('path');
 
@@ -15,7 +16,7 @@ const PROBLEM_FILES = [
   'utils/prep.js', // the scoring rules belong to the practice log
 ];
 // Files that are allowed to know about both sections.
-const MAY_TOUCH_BOTH = ['controllers/prepController.js', 'app.js'];
+const MAY_TOUCH_BOTH = ['controllers/prepController.js', 'controllers/accountController.js', 'app.js'];
 
 // All .js files under src, as paths like "models/Drive.js".
 function listFiles(dir = SRC) {
@@ -60,7 +61,7 @@ describe('drive code and problem code stay separate', () => {
     }
   });
 
-  test('prepController is the only file (besides app.js) that uses both sections', () => {
+  test('only prepController and accountController (and app.js) use both sections', () => {
     const bothSections = listFiles().filter((file) => {
       const targets = localRequires(file);
       return (
@@ -68,7 +69,7 @@ describe('drive code and problem code stay separate', () => {
       );
     });
     expect(bothSections.filter((file) => !MAY_TOUCH_BOTH.includes(file))).toEqual([]);
-    // And it really is the bridge: it needs the Drive model and the Problem model.
+    // And prepController really is the bridge: it needs the Drive model and the Problem model.
     expect(localRequires('controllers/prepController.js')).toEqual(
       expect.arrayContaining(['models/Drive.js', 'models/Problem.js'])
     );

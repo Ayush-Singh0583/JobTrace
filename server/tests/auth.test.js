@@ -11,10 +11,11 @@ const User = require('../src/models/User');
 const Drive = require('../src/models/Drive');
 const Problem = require('../src/models/Problem');
 
-const goodUser = { name: 'Asha Rao', email: 'asha@example.com', password: 'password123' };
+const goodUser = { username: 'Asha_Rao', name: 'Asha Rao', email: 'asha@example.com', password: 'password123' };
 
 beforeAll(async () => {
   await mongoose.connect(testUri);
+  await User.init(); // builds the unique username and email indexes
   await Drive.init(); // builds the user + company + role index before the tests use it
 });
 
@@ -36,6 +37,7 @@ describe('register', () => {
     const res = await request(app).post('/api/auth/register').send(goodUser);
     expect(res.status).toBe(201);
     expect(typeof res.body.token).toBe('string');
+    expect(res.body.user.username).toBe('Asha_Rao'); // shown with the capitals that were typed
     expect(res.body.user.name).toBe('Asha Rao');
     expect(res.body.user.email).toBe('asha@example.com');
     expect(res.body.user.passwordHash).toBeUndefined();
@@ -55,11 +57,12 @@ describe('register', () => {
     expect(res.body.user.email).toBe('asha@example.com');
   });
 
-  test('3. a short password, bad email and short name return 400 with a message for each field', async () => {
+  test('3. a short password, bad username, bad email and short name return 400 with a message for each field', async () => {
     const res = await request(app)
       .post('/api/auth/register')
-      .send({ name: 'A', email: 'not-an-email', password: 'short' });
+      .send({ username: 'a b', name: 'A', email: 'not-an-email', password: 'short' });
     expect(res.status).toBe(400);
+    expect(res.body.error.details.username).toMatch(/3 to 30/);
     expect(res.body.error.details.name).toBeDefined();
     expect(res.body.error.details.email).toBeDefined();
     expect(res.body.error.details.password).toMatch(/at least 8/);
@@ -76,9 +79,26 @@ describe('register', () => {
     await request(app).post('/api/auth/register').send(goodUser);
     const again = await request(app)
       .post('/api/auth/register')
-      .send({ ...goodUser, email: 'ASHA@example.com' });
+      .send({ ...goodUser, username: 'someone_else', email: 'ASHA@example.com' });
     expect(again.status).toBe(409);
     expect(again.body.error.details.email).toBeDefined();
+  });
+
+  test('5b. a username can only be used once, also with other capitals and in two requests at once', async () => {
+    await request(app).post('/api/auth/register').send(goodUser);
+    const again = await request(app)
+      .post('/api/auth/register')
+      .send({ ...goodUser, username: 'asha_rao', email: 'other@example.com' });
+    expect(again.status).toBe(409);
+    expect(again.body.error.details.username).toMatch(/already taken/);
+
+    // Both pass the "is it taken?" check at the same moment: the unique index lets only one through.
+    const both = await Promise.all(
+      ['one@example.com', 'two@example.com'].map((email) =>
+        request(app).post('/api/auth/register').send({ ...goodUser, username: 'same_name', email })
+      )
+    );
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
   });
 });
 
@@ -87,38 +107,64 @@ describe('login and /me', () => {
     await request(app).post('/api/auth/register').send(goodUser);
   });
 
-  test('6. the right email and password return 200 with a token and the user', async () => {
+  test('6. the right username (any capitals) and password return 200 with a token and the user', async () => {
     const res = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'ASHA@example.com', password: 'password123' });
+      .send({ username: 'ASHA_RAO', password: 'password123' });
     expect(res.status).toBe(200);
     expect(typeof res.body.token).toBe('string');
     expect(res.body.user.email).toBe('asha@example.com');
     expect(res.body.user.passwordHash).toBeUndefined();
   });
 
-  test('7. a wrong password returns 401, and a wrong email returns the very same 401', async () => {
+  test('7. a wrong password returns 401, and an unknown username returns the very same 401', async () => {
     const wrongPassword = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'asha@example.com', password: 'wrong-password' });
-    const wrongEmail = await request(app)
+      .send({ username: 'asha_rao', password: 'wrong-password' });
+    const wrongUsername = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'nobody@example.com', password: 'password123' });
+      .send({ username: 'nobody', password: 'password123' });
 
     expect(wrongPassword.status).toBe(401);
-    expect(wrongEmail.status).toBe(401);
-    expect(wrongEmail.body).toEqual(wrongPassword.body); // nobody can tell which part was wrong
+    expect(wrongUsername.status).toBe(401);
+    expect(wrongUsername.body).toEqual(wrongPassword.body); // nobody can tell which part was wrong
   });
 
-  test('8. login without an email or password returns 400', async () => {
-    const res = await request(app).post('/api/auth/login').send({ email: 'asha@example.com' });
-    expect(res.status).toBe(400);
+  test('8. login without a password, or without a username or email, returns 400', async () => {
+    const login = (body) => request(app).post('/api/auth/login').send(body);
+    expect((await login({ username: 'asha_rao' })).status).toBe(400);
+    expect((await login({ email: 'asha@example.com' })).status).toBe(400);
+    expect((await login({ password: 'password123' })).status).toBe(400);
+    // An object instead of text must never reach the database as a query.
+    expect((await login({ username: { $gt: '' }, password: 'password123' })).status).toBe(400);
+    expect((await login({ email: { $gt: '' }, password: 'password123' })).status).toBe(400);
+  });
+
+  test('8b. the email is the other way to log in (any capitals), also for an account without a username', async () => {
+    const login = (body) => request(app).post('/api/auth/login').send(body);
+    const res = await login({ email: ' ASHA@Example.com ', password: 'password123' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.username).toBe('Asha_Rao');
+
+    // A wrong password and an unknown email look the same, like with usernames.
+    const wrongPassword = await login({ email: 'asha@example.com', password: 'wrong-password' });
+    const unknown = await login({ email: 'nobody@example.com', password: 'password123' });
+    expect(wrongPassword.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(unknown.body).toEqual(wrongPassword.body);
+
+    // The two are never mixed up: an email in the username box is not an email login.
+    expect((await login({ username: 'asha@example.com', password: 'password123' })).status).toBe(401);
+
+    // Accounts made before usernames existed can still get in.
+    await User.collection.updateOne({ email: 'asha@example.com' }, { $unset: { username: 1 } });
+    expect((await login({ email: 'asha@example.com', password: 'password123' })).status).toBe(200);
   });
 
   test('9. GET /me with a good token returns the user; without one, or with a bad one, returns 401', async () => {
     const login = await request(app)
       .post('/api/auth/login')
-      .send({ email: 'asha@example.com', password: 'password123' });
+      .send({ username: 'asha_rao', password: 'password123' });
 
     const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${login.body.token}`);
     expect(me.status).toBe(200);

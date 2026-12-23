@@ -1,7 +1,7 @@
 // Fills the database with MADE-UP placement-office data, so the admin's applicants table and CSV
 // export have something to show. Run it with:  npm run seed:office
 //
-// It creates 5 made-up students (email ...@office-demo.local, all with the password below) with a
+// It creates 5 made-up students (usernames asha, bhavya, chirag, divya, esha, all with the password below) with a
 // complete profile, and 3 published campus drives:
 //   Orbit Systems    9 LPA (shows the 8 LPA warning), open to every branch
 //   Lumen Analytics  has a coding test, open to every branch
@@ -23,6 +23,7 @@ const CampusDrive = require('../src/models/CampusDrive');
 const Application = require('../src/models/Application');
 const ExportLog = require('../src/models/ExportLog');
 const { getApplyBlock, makeSnapshot } = require('../src/utils/applyRules');
+const { todayPlainDate } = require('../src/utils/plainDate');
 const { assertSafeDatabase, databaseNameFromUri } = require('./dbGuard');
 
 const STUDENT_PASSWORD = 'student12345';
@@ -32,8 +33,7 @@ const DEMO_NOTE = 'Made-up demo drive.';
 dotenv.config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
 function dayFromToday(n) {
-  const now = new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  return new Date(todayPlainDate().getTime() + n * 24 * 60 * 60 * 1000);
 }
 
 const students = [
@@ -123,7 +123,7 @@ async function main() {
     const passwordHash = await bcrypt.hash(STUDENT_PASSWORD, 10);
     const people = {};
     for (const s of students) {
-      const user = await User.create({ name: s.name, email: `${s.key}${EMAIL_SUFFIX}`, passwordHash });
+      const user = await User.create({ username: s.key, name: s.name, email: `${s.key}${EMAIL_SUFFIX}`, passwordHash });
       const profile = await Profile.create({
         user: user._id,
         fullName: s.fullName,
@@ -172,7 +172,7 @@ async function main() {
       console.log(`${label}: ${withdrawn ? 'applied, then withdrew' : 'applied'}`);
     }
 
-    console.log(`\nDone. Students log in with <name>${EMAIL_SUFFIX} (asha, bhavya, chirag, divya, esha) and the password in scripts/seedOffice.js.`);
+    console.log(`\nDone. Students log in as asha, bhavya, chirag, divya or esha with the password in scripts/seedOffice.js.`);
   } finally {
     await mongoose.disconnect();
   }

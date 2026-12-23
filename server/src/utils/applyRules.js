@@ -1,7 +1,7 @@
 // The rules for applying to a campus drive through the placement office.
 // One place, used by the apply route (to refuse) and by the drive list (to say why the button is off).
 
-const DAY = 24 * 60 * 60 * 1000;
+const { daysUntil } = require('./plainDate');
 
 // The profile fields the office receives. (The email comes from the account.)
 const PROFILE_FIELDS = ['fullName', 'usn', 'branch', 'phone', 'cgpa', 'tenthPercent', 'twelfthPercent'];
@@ -11,10 +11,9 @@ function isProfileComplete(profile) {
   return Boolean(profile) && PROFILE_FIELDS.every((field) => profile[field] !== undefined && profile[field] !== null && profile[field] !== '');
 }
 
-// Deadlines are saved as midnight UTC of the day the admin picked. The deadline DAY itself is still
-// open, so the deadline has passed once that whole day is over.
+// The deadline DAY itself is still open. It has passed once that day is over in India.
 function isDeadlinePassed(applyDeadline, now = new Date()) {
-  return now.getTime() >= new Date(applyDeadline).getTime() + DAY;
+  return daysUntil(applyDeadline, now) < 0;
 }
 
 // The copy of the profile that the office receives when the student applies.
@@ -49,7 +48,8 @@ function getApplyBlock(campusDrive, profile, now = new Date()) {
   }
   const minCgpa = campusDrive.eligibility?.minCgpa;
   if (minCgpa !== undefined && minCgpa !== null && profile.cgpa < minCgpa) {
-    return `This drive needs a CGPA of at least ${minCgpa.toFixed(1)} (your profile says ${profile.cgpa})`;
+    const limit = Number.isInteger(minCgpa) ? minCgpa.toFixed(1) : minCgpa; // 8 -> "8.0", but 7.75 stays 7.75
+    return `This drive needs a CGPA of at least ${limit} (your profile says ${profile.cgpa})`;
   }
   return '';
 }

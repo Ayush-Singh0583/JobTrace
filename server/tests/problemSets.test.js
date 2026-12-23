@@ -1,4 +1,3 @@
-const request = require('supertest');
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
 const { loginAs, loginAsAdmin } = require('./authHelper');
@@ -11,6 +10,7 @@ const User = require('../src/models/User');
 const Admin = require('../src/models/Admin');
 const Problem = require('../src/models/Problem');
 const ProblemSet = require('../src/models/ProblemSet');
+const { publishSetToUsers, resumePublishJobs } = require('../src/utils/publishSet');
 
 // Four questions, like a tiny version of the DSA sheet.
 function items() {
@@ -29,6 +29,22 @@ async function createSet(overrides = {}) {
   const res = await admin.api.post('/api/admin/sets').send({ name: 'Top 4 DSA', description: 'A small sheet', items: items(), ...overrides });
   expect(res.status).toBe(201);
   return res.body.set;
+}
+
+// Publishing goes on in the background after the answer. This presses "publish" and waits for the end.
+async function publish(set) {
+  const res = await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+  expect(res.status).toBe(202);
+  return publishFinished(set);
+}
+
+async function publishFinished(set) {
+  for (let i = 0; i < 200; i++) {
+    const { publishJob } = (await admin.api.get(`/api/admin/sets/${set._id}`)).body;
+    if (publishJob.status !== 'running') return publishJob;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('Publishing did not finish');
 }
 
 // The logged-in user's problems that came from a set.
@@ -136,10 +152,8 @@ describe('publishing', () => {
     const users = [await loginAs(app), await loginAs(app), await loginAs(app)];
     const set = await createSet();
 
-    const res = await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ users: 3, added: 12, skipped: 0 });
-    expect(res.body.set.isPublished).toBe(true);
+    expect(await publish(set)).toEqual({ status: 'done', usersTotal: 3, usersDone: 3, added: 12, skipped: 0 });
+    expect((await admin.api.get(`/api/admin/sets/${set._id}`)).body.isPublished).toBe(true);
 
     for (const user of users) {
       const problems = await myProblems(user);
@@ -157,11 +171,8 @@ describe('publishing', () => {
   test('6. publishing twice adds nothing new', async () => {
     const user = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-    const second = await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-
-    expect(second.status).toBe(200);
-    expect(second.body).toMatchObject({ users: 1, added: 0, skipped: 0 });
+    await publish(set);
+    expect(await publish(set)).toMatchObject({ status: 'done', usersDone: 1, added: 0, skipped: 0 });
     expect(await myProblems(user)).toHaveLength(4);
     expect(await Problem.countDocuments()).toBe(4);
   });
@@ -170,11 +181,10 @@ describe('publishing', () => {
     const userA = await loginAs(app);
     const userB = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     await admin.api.post(`/api/admin/sets/${set._id}/items`).send({ title: 'Number of Islands', topic: 'graphs', level: 'medium', number: 5 });
-    const again = await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-    expect(again.body).toMatchObject({ users: 2, added: 2, skipped: 0 }); // one new item for each user
+    expect(await publish(set)).toMatchObject({ usersDone: 2, added: 2, skipped: 0 }); // one new item for each user
 
     for (const user of [userA, userB]) {
       const titles = (await myProblems(user)).map((p) => p.title).sort();
@@ -185,7 +195,7 @@ describe('publishing', () => {
   test('8. a user\'s progress and edits survive a republish', async () => {
     const user = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     const two = (await myProblems(user)).find((p) => p.title === 'Two Sum');
     const solved = await user.api.patch(`/api/problems/${two._id}/status`).send({ status: 'solved' });
@@ -194,7 +204,7 @@ describe('publishing', () => {
 
     // The admin changes that item and publishes again.
     await admin.api.put(`/api/admin/sets/${set._id}/items/${set.items[0]._id}`).send({ notes: 'admin changed this' });
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     const after = (await myProblems(user)).find((p) => p._id === two._id);
     expect(after.status).toBe('solved');
@@ -209,8 +219,7 @@ describe('publishing', () => {
     await user.api.post('/api/problems').send({ title: 'two sum', topic: 'arrays', level: 'easy', status: 'solved' });
     const set = await createSet();
 
-    const res = await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-    expect(res.body).toMatchObject({ users: 1, added: 3, skipped: 1 });
+    expect(await publish(set)).toMatchObject({ usersDone: 1, added: 3, skipped: 1 });
 
     const problems = await myProblems(user);
     expect(problems).toHaveLength(4);
@@ -222,7 +231,7 @@ describe('publishing', () => {
   test('10. editing an item later does not change what users already have', async () => {
     const user = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     await admin.api.put(`/api/admin/sets/${set._id}/items/${set.items[0]._id}`).send({ title: 'Two Sum (renamed)', level: 'hard' });
     await admin.api.delete(`/api/admin/sets/${set._id}/items/${set.items[1]._id}`);
@@ -240,7 +249,86 @@ describe('publishing', () => {
   });
 });
 
+// Giving 80 questions to thousands of users takes longer than a request may take.
+describe('publishing runs in the background', () => {
+  const press = (set) => admin.api.post(`/api/admin/sets/${set._id}/publish`);
+  const setJob = (set, job) => ProblemSet.updateOne({ _id: set._id }, { isPublished: true, publishJob: job });
+
+  test('11b. the answer comes at once, with a job that is running', async () => {
+    await loginAs(app);
+    const set = await createSet();
+    const res = await press(set);
+    expect(res.status).toBe(202);
+    expect(res.body.set).toMatchObject({ isPublished: true, publishJob: { status: 'running', usersTotal: 1, usersDone: 0, added: 0, skipped: 0 } });
+    await publishFinished(set);
+  });
+
+  test('11c. while it is running, the set cannot be published again or unpublished', async () => {
+    const set = await createSet();
+    await setJob(set, { status: 'running', usersTotal: 5, usersDone: 0, added: 0, skipped: 0 });
+    expect((await press(set)).status).toBe(409);
+    expect((await admin.api.post(`/api/admin/sets/${set._id}/unpublish`)).status).toBe(409);
+
+    // Two clicks at the same moment start one job.
+    const other = await createSet({ name: 'Other set' });
+    const results = await Promise.all([press(other), press(other)]);
+    expect(results.map((r) => r.status).sort()).toEqual([202, 409]);
+    await publishFinished(other);
+  });
+
+  test('11d. the progress is reported after every 200 users', async () => {
+    const set = await createSet({ items: items().slice(0, 1) });
+    const ids = Array.from({ length: 450 }, () => new mongoose.Types.ObjectId());
+    const steps = [];
+    await publishSetToUsers(set, ids, async (progress) => steps.push(progress));
+    expect(steps).toEqual([
+      { usersDone: 200, added: 200, skipped: 0 },
+      { usersDone: 400, added: 400, skipped: 0 },
+      { usersDone: 450, added: 450, skipped: 0 },
+    ]);
+  });
+
+  test('11e. a job that a restart cut off is finished at the next start, and nobody gets a problem twice', async () => {
+    const [first, second] = [await loginAs(app), await loginAs(app)];
+    const set = await createSet();
+    await publishSetToUsers(set, [first.user._id]); // this far it came
+    await setJob(set, { status: 'running', usersTotal: 2, usersDone: 1, added: 4, skipped: 0 });
+
+    await resumePublishJobs();
+    const { publishJob } = (await admin.api.get(`/api/admin/sets/${set._id}`)).body;
+    expect(publishJob).toEqual({ status: 'done', usersTotal: 2, usersDone: 2, added: 8, skipped: 0 });
+    expect(await myProblems(first)).toHaveLength(4);
+    expect(await myProblems(second)).toHaveLength(4);
+  });
+
+  test('11f. when it fails, the job says so, and publishing again finishes it', async () => {
+    const user = await loginAs(app);
+    const set = await createSet();
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const insert = jest.spyOn(Problem, 'insertMany').mockRejectedValueOnce(new Error('the connection was lost'));
+    try {
+      expect(await publish(set)).toMatchObject({ status: 'failed', usersDone: 0, added: 0 });
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      insert.mockRestore();
+      log.mockRestore();
+    }
+    expect(await publish(set)).toMatchObject({ status: 'done', added: 4 });
+    expect(await myProblems(user)).toHaveLength(4);
+  });
+});
+
 describe('new users, unpublish and delete', () => {
+  test('11g. a user who registers while a set is being published gets every problem once', async () => {
+    const user = await loginAs(app);
+    const set = await createSet();
+    const added = [];
+    const give = () => publishSetToUsers(set, [user.user._id], async (progress) => added.push(progress.added));
+    await Promise.all([give(), give(), give()]); // from the publish and from the registration
+    expect(await myProblems(user)).toHaveLength(4);
+    expect(added.reduce((sum, n) => sum + n, 0)).toBe(4); // and the count is right
+  });
+
   test('12. a new user gets every published set with auto-assign on, and nothing else', async () => {
     const auto = await createSet({ name: 'Auto set', autoAssignNewUsers: true });
     const manual = await createSet({
@@ -253,8 +341,8 @@ describe('new users, unpublish and delete', () => {
       autoAssignNewUsers: true,
       items: [{ title: 'Word Break', topic: 'dp', level: 'medium' }],
     });
-    await admin.api.post(`/api/admin/sets/${auto._id}/publish`);
-    await admin.api.post(`/api/admin/sets/${manual._id}/publish`);
+    await publish(auto);
+    await publish(manual);
     // "draft" stays unpublished, even though auto-assign is on
 
     const newUser = await loginAs(app); // registers AFTER publishing
@@ -266,7 +354,7 @@ describe('new users, unpublish and delete', () => {
   test('13. unpublishing stops new accounts from getting it, but users keep their problems', async () => {
     const user = await loginAs(app);
     const set = await createSet({ autoAssignNewUsers: true });
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     const off = await admin.api.post(`/api/admin/sets/${set._id}/unpublish`);
     expect(off.body.isPublished).toBe(false);
@@ -279,7 +367,7 @@ describe('new users, unpublish and delete', () => {
   test('14. a set can only be deleted when it is not published, and users keep their problems', async () => {
     const user = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     const blocked = await admin.api.delete(`/api/admin/sets/${set._id}`);
     expect(blocked.status).toBe(409);
@@ -300,7 +388,7 @@ describe('stats (counts only)', () => {
     const userA = await loginAs(app);
     const userB = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     // A solves Two Sum and Valid Parentheses (2 of 4 = 50%). B solves Two Sum only (1 of 4 = 25%).
     const solve = async (user, title) => {
@@ -343,8 +431,8 @@ describe('the user side', () => {
     await user.api.post('/api/problems').send({ title: 'My Own Problem', topic: 'graphs', level: 'easy' });
     const set = await createSet();
     const other = await createSet({ name: 'Other set', items: [{ title: 'Climbing Stairs', topic: 'dp', level: 'easy' }] });
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
-    await admin.api.post(`/api/admin/sets/${other._id}/publish`);
+    await publish(set);
+    await publish(other);
 
     expect(await myProblems(user)).toHaveLength(6);
 
@@ -361,7 +449,7 @@ describe('the user side', () => {
   test('18. another user\'s sets list is not affected, and a user with no sets gets an empty list', async () => {
     const userA = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
     const userB = await loginAs(app, 'late@test.com'); // not auto-assigned
     expect((await userA.api.get('/api/problems/sets')).body).toHaveLength(1);
     expect((await userB.api.get('/api/problems/sets')).body).toEqual([]);
@@ -370,7 +458,7 @@ describe('the user side', () => {
   test('19. users can tick, edit and delete their own copies', async () => {
     const user = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
     const [first, second] = await myProblems(user);
 
     expect((await user.api.patch(`/api/problems/${first._id}/status`).send({ status: 'solved' })).body.status).toBe('solved');
@@ -393,6 +481,11 @@ describe('the user side', () => {
     const updated = await user.api.put(`/api/problems/${created.body._id}`).send({ source: fake, notes: 'x' });
     expect(updated.status).toBe(200);
     expect(updated.body.source).toBeUndefined();
+
+    // Mongoose also understands "source.setId" as a name, so that has to be ignored too.
+    const dotted = { 'source.setId': fake.setId, 'source.itemId': fake.itemId };
+    await user.api.post('/api/problems').send({ title: 'Faker 2', topic: 'arrays', level: 'easy', ...dotted });
+    await user.api.put(`/api/problems/${created.body._id}`).send(dotted);
     expect((await user.api.get('/api/problems/sets')).body).toEqual([]);
   });
 
@@ -400,7 +493,7 @@ describe('the user side', () => {
     const userA = await loginAs(app);
     const userB = await loginAs(app);
     const set = await createSet();
-    await admin.api.post(`/api/admin/sets/${set._id}/publish`);
+    await publish(set);
 
     const a = (await myProblems(userA))[0];
     expect((await userB.api.patch(`/api/problems/${a._id}/status`).send({ status: 'solved' })).status).toBe(404);

@@ -2,12 +2,10 @@
 // when taking screenshots). Run it with:  npm run seed:demo
 //
 // It creates a demo user and gives that user the demo data. Log in with:
-//   demo@jobtrace.local  /  demo12345
+//   demo  /  demo12345
 //
-// WARNING: it first DELETES every drive and every problem in the database named by MONGO_URI
-// in server/.env (whoever owns them), and the old demo user, then adds the demo data. Do not run it
-// on a database that has real entries. (It never touches MONGO_URI_TEST, it does not drop the
-// database, and other users' accounts are kept.)
+// Running it again starts the demo user from scratch: it deletes the account "demo@jobtrace.local" with its
+// drives, problems, profile and applications, and makes it new. Nobody else's data is touched.
 //
 // It refuses to run unless the database name ends in "_dev". To run it on another database on
 // purpose, add --allow-live:  npm run seed:demo -- --allow-live  (see scripts/dbGuard.js).
@@ -17,22 +15,25 @@
 const path = require('path');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
+const Application = require('../src/models/Application');
 const Drive = require('../src/models/Drive');
 const Problem = require('../src/models/Problem');
+const Profile = require('../src/models/Profile');
 const User = require('../src/models/User');
 const bcrypt = require('bcryptjs');
+const { todayPlainDate } = require('../src/utils/plainDate');
 const { assertSafeDatabase, databaseNameFromUri } = require('./dbGuard');
 
+const DEMO_USERNAME = 'demo';
 const DEMO_EMAIL = 'demo@jobtrace.local';
 const DEMO_PASSWORD = 'demo12345';
 
 dotenv.config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
-// The day that is `n` days from today, as a Date at midnight UTC. That is how the app stores a date
-// picked in the form. Today is read from the local calendar, like the app does. Negative n = the past.
+// The day that is `n` days from today (in India), as a Date at midnight UTC. That is how the app stores a
+// date picked in the form. Negative n = the past.
 function dayFromToday(n) {
-  const now = new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + n));
+  return new Date(todayPlainDate().getTime() + n * 24 * 60 * 60 * 1000);
 }
 
 // 6 drives. Mixed stages, two with a coding test and a test date, one at 9 LPA and one at 12 LPA
@@ -166,13 +167,18 @@ async function seed() {
   assertSafeDatabase(mongoose.connection.name, process.argv.slice(2));
 
   // Clear first, then fill. insertMany runs the model's validation rules, so bad demo data would throw.
-  const removedDrives = await Drive.deleteMany({});
-  const removedProblems = await Problem.deleteMany({});
-  await User.deleteOne({ email: DEMO_EMAIL });
-  console.log(`Removed ${removedDrives.deletedCount} drives and ${removedProblems.deletedCount} problems.`);
+  const old = await User.findOne({ email: DEMO_EMAIL });
+  if (old) {
+    for (const Model of [Drive, Problem, Profile, Application]) {
+      await Model.deleteMany({ user: old._id });
+    }
+    await old.deleteOne();
+    console.log('Removed the old demo user with everything that belonged to it.');
+  }
 
   // The password is stored as a bcrypt hash, like in a real registration.
   const demoUser = await User.create({
+    username: DEMO_USERNAME,
     name: 'Demo Student',
     email: DEMO_EMAIL,
     passwordHash: await bcrypt.hash(DEMO_PASSWORD, 10),
@@ -182,7 +188,7 @@ async function seed() {
   await Drive.insertMany(drives.map((drive) => ({ ...drive, user: demoUser._id })));
   await Problem.insertMany(allProblems.map((problem) => ({ ...problem, user: demoUser._id })));
   console.log(`Added the demo user, ${drives.length} demo drives and ${allProblems.length} demo problems.`);
-  console.log(`Log in with ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);
+  console.log(`Log in with ${DEMO_USERNAME} / ${DEMO_PASSWORD}`);
 }
 
 seed()

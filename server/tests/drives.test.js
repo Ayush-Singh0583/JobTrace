@@ -13,7 +13,6 @@ const User = require('../src/models/User');
 
 // The logged-in test user and an api object that sends their token (see authHelper.js). A fresh one per test.
 let api;
-let testUser;
 const Drive = require('../src/models/Drive');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -49,7 +48,7 @@ beforeAll(async () => {
 
 // Every test starts with an empty drives collection, so tests cannot affect each other.
 beforeEach(async () => {
-  ({ api, user: testUser } = await loginAs(app));
+  ({ api } = await loginAs(app));
 });
 
 afterEach(async () => {
@@ -132,6 +131,14 @@ describe('JobTrace API', () => {
     // The bad update must not have been saved.
     const after = await api.get(`/api/drives/${drive._id}`);
     expect(after.body.stage).toBe('interested');
+  });
+
+  test('7b. a stage cannot be emptied', async () => {
+    const drive = await createDrive();
+    const res = await api.put(`/api/drives/${drive._id}`).send({ stage: null });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.stage).toBeDefined();
   });
 
   test('8. PATCH /:id/stage accepts a valid stage and rejects a missing or invalid one', async () => {

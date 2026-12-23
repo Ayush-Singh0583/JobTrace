@@ -1,7 +1,7 @@
 // Creates an admin account. There is no admin register page on purpose: only someone with access to
 // this server's terminal (and its .env) can make an admin. Run it with:
 //
-//   npm run create:admin -- --email you@example.com --name "Your Name"
+//   npm run create:admin -- --username your_name --email you@example.com --name "Your Name"
 //
 // It asks for the password in the terminal (the letters are not shown) and asks twice.
 // It uses MONGO_URI from server/.env, so the admin is created in that database, and it refuses to
@@ -56,9 +56,9 @@ async function ask(question, hidden) {
 }
 
 async function main() {
-  const { email, name } = readArgs(process.argv.slice(2));
-  if (!email || !name) {
-    throw new Error('Usage: npm run create:admin -- --email you@example.com --name "Your Name"');
+  const { username, email, name } = readArgs(process.argv.slice(2));
+  if (!username || !email || !name) {
+    throw new Error('Usage: npm run create:admin -- --username your_name --email you@example.com --name "Your Name"');
   }
   if (!process.env.MONGO_URI) {
     throw new Error('MONGO_URI is missing. Add it to server/.env (see .env.example).');
@@ -84,11 +84,15 @@ async function main() {
     throw new Error(`An admin with the email ${cleanEmail} already exists.`);
   }
 
-  const admin = new Admin({ name, email: cleanEmail, passwordHash: 'placeholder' });
-  await admin.validate(); // name and email rules, before the password is hashed
+  if (await Admin.findByUsername(username)) {
+    throw new Error(`An admin with the username ${username} already exists.`);
+  }
+
+  const admin = new Admin({ username, name, email: cleanEmail, passwordHash: 'placeholder' });
+  await admin.validate(); // username, name and email rules, before the password is hashed
   admin.passwordHash = await bcrypt.hash(password, 10);
   await admin.save();
-  console.log(`Admin created: ${admin.name} <${admin.email}>`);
+  console.log(`Admin created: ${admin.username} (${admin.name}, ${admin.email}). Log in at /admin with the username or the email.`);
 }
 
 main()

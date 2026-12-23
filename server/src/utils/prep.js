@@ -3,8 +3,6 @@ const { TOPICS, LEVELS } = require('../config/constants');
 // Points for one solved problem. A hard problem shows more skill, so it is worth more.
 const POINTS = { easy: 1, medium: 2, hard: 3 };
 
-const DAY = 24 * 60 * 60 * 1000;
-
 // Counts SOLVED problems for every topic, split by level.
 // Result: { arrays: { easy: 2, medium: 1, hard: 0, total: 3 }, strings: { ... }, ... }
 // Every topic is always in the result (with zeros), so callers never need to check for a missing one.
@@ -71,15 +69,4 @@ function weakestTopics(problems, n = 3) {
   return scored.slice(0, n);
 }
 
-// Whole calendar days from today until the given date: 0 = today, 1 = tomorrow, negative = passed.
-// We compare plain dates (year, month, day), so the time of day never changes the answer.
-// "Today" uses the server's local date; the saved date is a plain date stored as midnight UTC.
-function daysUntil(date) {
-  const now = new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const target = new Date(date);
-  const targetUtc = Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), target.getUTCDate());
-  return Math.round((targetUtc - todayUtc) / DAY);
-}
-
-module.exports = { countSolved, countAll, weakestTopics, daysUntil };
+module.exports = { countSolved, countAll, weakestTopics };

@@ -13,7 +13,6 @@ const User = require('../src/models/User');
 
 // The logged-in test user and an api object that sends their token (see authHelper.js). A fresh one per test.
 let api;
-let testUser;
 const Drive = require('../src/models/Drive');
 const Problem = require('../src/models/Problem');
 
@@ -23,7 +22,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  ({ api, user: testUser } = await loginAs(app));
+  ({ api } = await loginAs(app));
 });
 
 afterEach(async () => {

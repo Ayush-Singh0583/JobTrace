@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
 const { loginAs, loginAsAdmin } = require('./authHelper');
+const { plainDate } = require('./dateHelper');
 
 // Safety first: throws (and Jest stops) if the test database is missing or could be the real one.
 const testUri = getTestUri();
@@ -14,11 +15,6 @@ const Application = require('../src/models/Application');
 const Profile = require('../src/models/Profile');
 
 jest.setTimeout(30000); // many requests to a remote test database
-
-const DAY = 24 * 60 * 60 * 1000;
-const daysFromNow = (n) => new Date(Date.now() + n * DAY).toISOString();
-// The deadline as a plain date (what the admin form sends), so it is stored as midnight UTC.
-const dateOnly = (n) => daysFromNow(n).slice(0, 10);
 
 let admin;
 
@@ -40,7 +36,7 @@ async function makeCampusDrive(overrides = {}) {
     company: 'Northwind',
     role: 'Software Engineer',
     ctcLPA: 6,
-    applyDeadline: dateOnly(10),
+    applyDeadline: plainDate(10),
     ...overrides,
   });
   expect(created.status).toBe(201);
@@ -228,8 +224,8 @@ describe('applying via the placement office', () => {
   });
 
   test('8. after the deadline: 400. The deadline day itself is still open', async () => {
-    const past = await makeCampusDrive({ company: 'Past Co', applyDeadline: dateOnly(-1) });
-    const today = await makeCampusDrive({ company: 'Today Co', applyDeadline: dateOnly(0) });
+    const past = await makeCampusDrive({ company: 'Past Co', applyDeadline: plainDate(-1) });
+    const today = await makeCampusDrive({ company: 'Today Co', applyDeadline: plainDate(0) });
     const student = await studentWithProfile();
 
     const late = await apply(student, past._id);
@@ -249,13 +245,18 @@ describe('applying via the placement office', () => {
     expect(cgpa.body.error.message).toMatch(/CGPA of at least 8\.0/);
     const branch = await apply(wrongBranch, campus._id);
     expect(branch.status).toBe(400);
-    expect(branch.body.error.message).toMatch(/open only to these branches: ISE, cse/);
+    expect(branch.body.error.message).toMatch(/open only to these branches: ISE, CSE/);
     expect((await apply(exact, campus._id)).status).toBe(201);
     expect(await Application.countDocuments()).toBe(1);
 
     // No limits at all means anyone can apply.
     const open = await makeCampusDrive({ company: 'Open Co' });
     expect((await apply(lowCgpa, open._id)).status).toBe(201);
+
+    // The message shows the real limit: 7.75 is not rounded up to 7.8.
+    const exactLimit = await makeCampusDrive({ company: 'Exact Co', eligibility: { minCgpa: 7.75 } });
+    const below = await studentWithProfile({ cgpa: 7.7, usn: '1RV23IS077' });
+    expect((await apply(below, exactLimit._id)).body.error.message).toMatch(/at least 7\.75 /);
   });
 
   test('10. a closed or cancelled drive is refused with 400; a draft or archived one is not found', async () => {
@@ -263,7 +264,7 @@ describe('applying via the placement office', () => {
     const cancelled = await makeCampusDrive({ company: 'Cancelled Co' });
     await admin.api.post(`/api/admin/campus-drives/${closed._id}/close`);
     await admin.api.post(`/api/admin/campus-drives/${cancelled._id}/cancel`);
-    const draft = (await admin.api.post('/api/admin/campus-drives').send({ company: 'Draft Co', role: 'Intern', applyDeadline: dateOnly(5) })).body;
+    const draft = (await admin.api.post('/api/admin/campus-drives').send({ company: 'Draft Co', role: 'Intern', applyDeadline: plainDate(5) })).body;
     const student = await studentWithProfile();
 
     expect((await apply(student, closed._id)).body.error.message).toMatch(/closed/);
@@ -327,7 +328,7 @@ describe('withdrawing', () => {
 
     await apply(student, campus._id);
     // Move the deadline into the past (what the office could do by editing, or simply time passing).
-    await CampusDrive.updateOne({ _id: campus._id }, { applyDeadline: new Date(Date.now() - 3 * DAY) });
+    await CampusDrive.updateOne({ _id: campus._id }, { applyDeadline: plainDate(-3) });
     const res = await student.api.post(`/api/campus-drives/${campus._id}/withdraw`);
     expect(res.status).toBe(400);
     expect(res.body.error.message).toMatch(/deadline has passed/);
@@ -393,5 +394,54 @@ describe('what the office can see', () => {
     for (const path of ['/api/admin/profiles', '/api/admin/applications', `/api/admin/campus-drives/${campus._id}/profiles`]) {
       expect((await admin.api.get(path)).status).toBe(404);
     }
+  });
+});
+
+// Applying writes to two collections: the application (what the office sees) and the student's own drive
+// (its stage). They are saved in one transaction, so they can never disagree.
+describe('applying and withdrawing are all or nothing', () => {
+  const crash = () => {
+    throw new Error('the connection was lost');
+  };
+
+  test('18. when the drive cannot be saved, the application is not saved either', async () => {
+    const campus = await makeCampusDrive();
+    const student = await studentWithProfile();
+
+    const spy = jest.spyOn(Drive, 'findOneAndUpdate').mockImplementationOnce(crash);
+    try {
+      expect((await apply(student, campus._id)).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await Application.countDocuments()).toBe(0);
+    expect((await apply(student, campus._id)).status).toBe(201); // trying again just works
+  });
+
+  test('19. when the drive cannot be saved, a withdrawal does not happen either', async () => {
+    const campus = await makeCampusDrive();
+    const student = await studentWithProfile();
+    await apply(student, campus._id);
+
+    const spy = jest.spyOn(Drive, 'updateOne').mockImplementationOnce(crash);
+    try {
+      expect((await student.api.post(`/api/campus-drives/${campus._id}/withdraw`)).status).toBe(500);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await Application.findOne()).status).toBe('applied');
+    expect((await Drive.findOne()).stage).toBe('applied');
+  });
+
+  test('20. pressing "apply" several times at once sends one application', async () => {
+    const campus = await makeCampusDrive();
+    const student = await studentWithProfile();
+    const results = await Promise.all(Array.from({ length: 5 }, () => apply(student, campus._id)));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    for (const refused of results.filter((r) => r.status === 409)) {
+      expect(refused.body.error.message).toBe('You have already applied to this drive');
+    }
+    expect(await Application.countDocuments()).toBe(1);
+    expect(await Drive.countDocuments()).toBe(1);
   });
 });

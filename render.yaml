@@ -21,5 +21,7 @@ services:
         generateValue: true # Render makes a long random value for you
       - key: ADMIN_JWT_SECRET
         generateValue: true # a second secret, for admin tokens (different from JWT_SECRET)
+      - key: OTP_SECRET_KEY
+        generateValue: true # encrypts the secrets of the password-reset codes
       - key: CLIENT_ORIGIN
         sync: false # you type it in: the exact Vercel address, no slash at the end

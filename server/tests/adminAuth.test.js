@@ -28,7 +28,7 @@ afterAll(async () => {
 });
 
 describe('admin login', () => {
-  test('1. the right email and password return a token and the admin, never the password hash', async () => {
+  test('1. the right username and password return a token and the admin, never the password hash', async () => {
     const { admin, token } = await loginAsAdmin(app, 'boss@example.com');
     expect(typeof token).toBe('string');
     expect(admin.email).toBe('boss@example.com');
@@ -38,18 +38,27 @@ describe('admin login', () => {
     expect(jwt.decode(token).aud).toBe('admin');
   });
 
-  test('2. a wrong password and a wrong email give the very same 401', async () => {
-    await loginAsAdmin(app, 'boss@example.com');
-    const wrongPassword = await request(app).post('/api/admin/auth/login').send({ email: 'boss@example.com', password: 'nope-nope-1' });
-    const wrongEmail = await request(app).post('/api/admin/auth/login').send({ email: 'x@example.com', password: 'adminpass123' });
+  test('2. a wrong password and an unknown username give the very same 401', async () => {
+    const { admin } = await loginAsAdmin(app, 'boss@example.com');
+    const wrongPassword = await request(app).post('/api/admin/auth/login').send({ username: admin.username, password: 'nope-nope-1' });
+    const wrongUsername = await request(app).post('/api/admin/auth/login').send({ username: 'nobody', password: 'adminpass123' });
     expect(wrongPassword.status).toBe(401);
-    expect(wrongEmail.status).toBe(401);
-    expect(wrongEmail.body).toEqual(wrongPassword.body);
+    expect(wrongUsername.status).toBe(401);
+    expect(wrongUsername.body).toEqual(wrongPassword.body);
   });
 
-  test('3. login without an email or password returns 400', async () => {
-    const res = await request(app).post('/api/admin/auth/login').send({ email: 'boss@example.com' });
-    expect(res.status).toBe(400);
+  test('3. login without a password, or without a username or email, returns 400', async () => {
+    expect((await request(app).post('/api/admin/auth/login').send({ username: 'boss' })).status).toBe(400);
+    expect((await request(app).post('/api/admin/auth/login').send({ password: 'adminpass123' })).status).toBe(400);
+  });
+
+  test('3b. an admin can also log in with the email, but only on the admin login', async () => {
+    const { admin } = await loginAsAdmin(app, 'boss@example.com');
+    const byEmail = { email: 'Boss@Example.com', password: 'adminpass123' };
+    const res = await request(app).post('/api/admin/auth/login').send(byEmail);
+    expect(res.status).toBe(200);
+    expect(res.body.admin._id).toBe(admin._id);
+    expect((await request(app).post('/api/auth/login').send(byEmail)).status).toBe(401); // not a user
   });
 
   test('4. GET /me works with an admin token and not without one', async () => {
@@ -88,8 +97,8 @@ describe('user tokens and admin tokens do not cross over', () => {
   });
 
   test('8. even a token signed with the other secret is refused (wrong signature or wrong audience)', async () => {
-    const user = await User.create({ name: 'Asha', email: 'a@example.com', passwordHash: 'x' });
-    const admin = await Admin.create({ name: 'Boss', email: 'b@example.com', passwordHash: 'x' });
+    const user = await User.create({ username: 'asha', name: 'Asha', email: 'a@example.com', passwordHash: 'x' });
+    const admin = await Admin.create({ username: 'boss', name: 'Boss', email: 'b@example.com', passwordHash: 'x' });
     const bearer = (token) => ({ Authorization: `Bearer ${token}` });
 
     // A token with the user's secret that CLAIMS to be an admin token: requireAdmin checks the

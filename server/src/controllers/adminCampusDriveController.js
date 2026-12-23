@@ -1,18 +1,16 @@
 // The placement office's side of campus drives. Everything here is about the DRIVE itself.
 // The only things said about students are counts: how many track a drive, how many are at each
 // stage, how many applied. No student id, name, notes or stage-by-person ever leaves this file.
+// (The students who applied, with the details they chose to share, are in applicantController.js.)
 const CampusDrive = require('../models/CampusDrive');
 const Drive = require('../models/Drive');
 const Application = require('../models/Application');
-const ExportLog = require('../models/ExportLog');
-const { toCsv } = require('../utils/csv');
+const pickFields = require('../utils/pickFields');
 const ProblemSet = require('../models/ProblemSet');
 const User = require('../models/User');
 const { STAGES } = require('../config/constants');
-
-function sendError(res, status, message) {
-  return res.status(status).json({ error: { message, details: null } });
-}
+const sendError = require('../utils/sendError');
+const findDrive = require('../utils/findCampusDrive');
 
 // The only fields an admin may send. (status, publishedAt and isArchived change through their own routes.)
 const EDITABLE_FIELDS = [
@@ -27,14 +25,6 @@ const EDITABLE_FIELDS = [
   'description',
   'eligibility',
 ];
-
-function pickEditable(body) {
-  const picked = {};
-  for (const field of EDITABLE_FIELDS) {
-    if (body[field] !== undefined) picked[field] = body[field];
-  }
-  return picked;
-}
 
 // An empty text box arrives as "". For the optional fields that means "no value".
 // (Mongoose would cast "" to null for a number or a date, but would keep "" for a text.)
@@ -81,17 +71,11 @@ async function listCampusDrives(req, res) {
 
 // POST /api/admin/campus-drives -> a new drive, always a draft (students cannot see it yet).
 async function createCampusDrive(req, res) {
-  const drive = new CampusDrive(pickEditable(req.body));
-  clearEmptyOptionals(drive, pickEditable(req.body));
+  const picked = pickFields(req.body, EDITABLE_FIELDS);
+  const drive = new CampusDrive(picked);
+  clearEmptyOptionals(drive, picked);
   await drive.save();
   res.status(201).json(drive);
-}
-
-// Finds one drive or answers 404 (returns null, so the caller stops).
-async function findDrive(req, res) {
-  const drive = await CampusDrive.findById(req.params.id);
-  if (!drive) sendError(res, 404, 'Campus drive not found');
-  return drive;
 }
 
 // GET /api/admin/campus-drives/:id
@@ -109,7 +93,7 @@ async function updateCampusDrive(req, res) {
   if (drive.status === 'closed' || drive.status === 'cancelled') {
     return sendError(res, 409, `A ${drive.status} drive can no longer be edited`);
   }
-  const picked = pickEditable(req.body);
+  const picked = pickFields(req.body, EDITABLE_FIELDS);
   drive.set(picked);
   clearEmptyOptionals(drive, picked);
   await drive.save(); // save() checks every rule on the whole drive
@@ -201,89 +185,6 @@ async function getCampusDriveStats(req, res) {
   });
 }
 
-// The students who applied through the office (not the withdrawn ones), in the order they applied.
-// This is the ONLY personal data the office sees: the profile snapshot each student chose to share by
-// applying. No user id, and nothing from the student's own drives, stages, notes or problems.
-// The fields are copied one by one on purpose, so a new field never leaks by accident.
-// The list and the CSV export both use this, so they always hold the same people.
-async function loadApplicants(campusDriveId) {
-  const applications = await Application.find({ campusDrive: campusDriveId, status: 'applied' }).sort({ appliedAt: 1 }).lean();
-  return applications.map((application) => ({
-    fullName: application.profileSnapshot.fullName,
-    usn: application.profileSnapshot.usn,
-    branch: application.profileSnapshot.branch,
-    phone: application.profileSnapshot.phone,
-    email: application.profileSnapshot.email,
-    cgpa: application.profileSnapshot.cgpa,
-    tenthPercent: application.profileSnapshot.tenthPercent,
-    twelfthPercent: application.profileSnapshot.twelfthPercent,
-    appliedAt: application.appliedAt,
-  }));
-}
-
-// GET /api/admin/campus-drives/:id/applicants
-async function getApplicants(req, res) {
-  const drive = await findDrive(req, res);
-  if (!drive) return;
-  res.json(await loadApplicants(drive._id));
-}
-
-// The columns of the CSV file, in order: the heading and where the value comes from.
-const EXPORT_COLUMNS = [
-  ['Full name', (a) => a.fullName],
-  ['USN', (a) => a.usn],
-  ['Branch', (a) => a.branch],
-  ['Phone', (a) => a.phone],
-  ['Email', (a) => a.email],
-  ['CGPA', (a) => a.cgpa],
-  ['10th %', (a) => a.tenthPercent],
-  ['12th %', (a) => a.twelfthPercent],
-  ['Applied at', (a) => a.appliedAt.toISOString()],
-];
-
-// The CSV text for a list of applicants (see loadApplicants).
-function applicantsToCsv(applicants) {
-  return toCsv(
-    EXPORT_COLUMNS.map(([heading]) => heading),
-    applicants.map((applicant) => EXPORT_COLUMNS.map(([, getValue]) => getValue(applicant)))
-  );
-}
-
-// GET /api/admin/campus-drives/:id/export -> the applicants as a CSV file.
-// The same people as the applicants list (withdrawn students are not in it). Every download is
-// written to the export log FIRST: if the log cannot be saved, no file is sent.
-async function exportApplicants(req, res) {
-  const drive = await findDrive(req, res);
-  if (!drive) return;
-
-  const applicants = await loadApplicants(drive._id);
-  await ExportLog.create({ admin: req.admin._id, campusDrive: drive._id, rowCount: applicants.length });
-
-  const csv = applicantsToCsv(applicants);
-  // The file name uses only letters, digits and dashes, so a company name cannot break the header.
-  const company = drive.company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'drive';
-  res.set('Content-Type', 'text/csv; charset=utf-8');
-  res.set('Content-Disposition', `attachment; filename="applicants-${company}.csv"`);
-  res.send(csv);
-}
-
-// GET /api/admin/campus-drives/:id/exports -> who downloaded the applicants, newest first.
-// Shows the admin's NAME (admins are staff, not students) and how many students were in the file.
-async function getExportHistory(req, res) {
-  const drive = await findDrive(req, res);
-  if (!drive) return;
-
-  const logs = await ExportLog.find({ campusDrive: drive._id }).sort({ exportedAt: -1 }).limit(50).populate('admin', 'name').lean();
-  res.json(
-    logs.map((log) => ({
-      _id: log._id,
-      exportedAt: log.exportedAt,
-      rowCount: log.rowCount,
-      adminName: log.admin ? log.admin.name : 'Removed admin',
-    }))
-  );
-}
-
 module.exports = {
   getOverview,
   listCampusDrives,
@@ -296,9 +197,4 @@ module.exports = {
   archiveCampusDrive,
   deleteCampusDrive,
   getCampusDriveStats,
-  getApplicants,
-  exportApplicants,
-  getExportHistory,
-  loadApplicants,
-  applicantsToCsv,
 };

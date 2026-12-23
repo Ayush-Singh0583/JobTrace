@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const accountFields = require('./accountFields');
 
 // An admin account. Admins are a separate thing from users: their own collection, their own login,
 // their own token. An admin is not a "role" on a user, so there is nothing a user can switch on.
@@ -26,16 +27,10 @@ const adminSchema = new mongoose.Schema(
       select: false, // left out of queries unless asked for (see login)
     },
   },
-  {
-    timestamps: true,
-    toJSON: {
-      transform(doc, ret) {
-        delete ret.passwordHash;
-        delete ret.__v;
-        return ret;
-      },
-    },
-  }
+  { timestamps: true }
 );
+
+// username, the reset codes, and a toJSON that never sends the password hash or the code secrets.
+adminSchema.plugin(accountFields);
 
 module.exports = mongoose.model('Admin', adminSchema);

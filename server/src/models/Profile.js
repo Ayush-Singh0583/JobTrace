@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { BRANCHES } = require('../config/constants');
 
 // The details a student gives the placement office when applying to a campus drive.
 // One profile per student. The email is not stored here: it is the account's email.
@@ -25,20 +26,22 @@ const profileSchema = new mongoose.Schema(
       minlength: [2, 'Full name must be at least 2 characters'],
       maxlength: [80, 'Full name must be at most 80 characters'],
     },
-    // University seat number, like 1RV23IS001. Saved in capitals.
+    // University seat number, like 1RV23IS001. Saved in capitals. It belongs to one student, so two
+    // accounts cannot both use it.
     usn: {
       type: String,
       required: [true, 'USN is required'],
       trim: true,
       uppercase: true,
       match: [/^[A-Z0-9]{6,20}$/, 'USN must be 6 to 20 letters and digits, like 1RV23IS001'],
+      unique: true,
     },
     branch: {
       type: String,
       required: [true, 'Branch is required'],
       trim: true,
-      minlength: [2, 'Branch must be at least 2 characters'],
-      maxlength: [40, 'Branch must be at most 40 characters'],
+      uppercase: true,
+      enum: { values: BRANCHES, message: 'Branch must be one of: ' + BRANCHES.join(', ') },
     },
     // An Indian mobile number: 10 digits, starting with 6, 7, 8 or 9.
     phone: {

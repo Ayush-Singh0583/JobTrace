@@ -1,13 +1,10 @@
 const mongoose = require('mongoose');
 const { TOPICS, LEVELS, PROBLEM_STATUSES } = require('../config/constants');
-const { todayPlainDate } = require('../utils/plainDate');
+const { todayPlainDate, daysUntil } = require('../utils/plainDate');
 
-// True when the date is today or earlier. "Today" ends at 23:59:59 in the server's local time,
-// so a student can log a problem on the day they solved it, whatever the time.
+// True when the date is today (in India) or earlier.
 function isNotInFuture(date) {
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
-  return date <= endOfToday;
+  return daysUntil(date) <= 0;
 }
 
 // A "todo" problem has not been done yet, so it has no date. Every other status needs one.
@@ -62,6 +59,7 @@ const problemSchema = new mongoose.Schema(
     },
     status: {
       type: String,
+      required: [true, 'Status is required'], // so it cannot be emptied later (a new problem gets the default)
       enum: {
         values: PROBLEM_STATUSES,
         message: 'Status must be one of: ' + PROBLEM_STATUSES.join(', '),
@@ -129,5 +127,8 @@ problemSchema.index(
   { user: 1, 'source.itemId': 1 },
   { unique: true, partialFilterExpression: { 'source.itemId': { $exists: true } } }
 );
+
+// For the admin's statistics of a set: all copies of one set, over all users.
+problemSchema.index({ 'source.setId': 1 }, { partialFilterExpression: { 'source.setId': { $exists: true } } });
 
 module.exports = mongoose.model('Problem', problemSchema);

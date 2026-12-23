@@ -15,7 +15,7 @@ async function getProfile(req, res) {
 async function saveProfile(req, res) {
   const profile = (await Profile.findOne({ user: req.user._id })) || new Profile({ user: req.user._id });
   for (const field of PROFILE_FIELDS) {
-    profile[field] = req.body[field];
+    profile[field] = req.body?.[field];
   }
   await profile.save(); // checks every rule on the whole profile
   res.json({ profile, email: req.user.email, isComplete: true });

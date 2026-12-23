@@ -70,6 +70,20 @@ const problemSetSchema = new mongoose.Schema(
     // When true (and published), every NEW account gets this set when it registers.
     autoAssignNewUsers: { type: Boolean, default: false },
     publishedAt: Date,
+    // The last publish: how far it is and what it did. Publishing goes on in the background
+    // (utils/publishSet.js), and the admin's page reads the progress from here. Missing = never published.
+    publishJob: {
+      type: new mongoose.Schema(
+        {
+          status: { type: String, enum: ['running', 'done', 'failed'] },
+          usersTotal: Number,
+          usersDone: Number,
+          added: Number,
+          skipped: Number,
+        },
+        { _id: false }
+      ),
+    },
     items: {
       type: [itemSchema],
       validate: [

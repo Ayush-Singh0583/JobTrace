@@ -1,24 +1,37 @@
 const Problem = require('../models/Problem');
 const ProblemSet = require('../models/ProblemSet');
-const { TOPICS, LEVELS, PROBLEM_STATUSES, MAX_IMPORT_ROWS } = require('../config/constants');
+const {
+  TOPICS,
+  LEVELS,
+  PROBLEM_STATUSES,
+  MAX_IMPORT_ROWS,
+  MAX_PROBLEMS_PER_USER,
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+} = require('../config/constants');
 const { countSolved, countAll, weakestTopics } = require('../utils/prep');
 const { todayPlainDate } = require('../utils/plainDate');
+const pickFields = require('../utils/pickFields');
+const { roomLeft, limitMessage } = require('../utils/accountLimit');
+const sendError = require('../utils/sendError');
 
 // Every function below only touches the logged-in person's problems (req.user, set by requireAuth).
 // A problem that belongs to someone else is answered with 404, the same as one that does not exist.
 
-// Sends an error in our standard shape (same helper idea as driveController.js).
-function sendError(res, status, message) {
-  return res.status(status).json({ error: { message, details: null } });
-}
-
-// A problem that came from a published set has source: { setId, itemId }. Only an admin's publish
-// can set it, so it is removed from anything a user sends.
-function withoutSource(body) {
-  const clean = { ...body };
-  delete clean.source;
-  return clean;
-}
+// The fields a user may send. Not in the list: the owner (it comes from the token) and "source", which
+// says which published set a problem came from and is only set by an admin's publish.
+const PROBLEM_FIELDS = [
+  'title',
+  'link',
+  'topic',
+  'level',
+  'status',
+  'solvedOn',
+  'number',
+  'companies',
+  'notes',
+  'minutesTaken',
+];
 
 // Adds the set's name to a problem's source (source.setId becomes { _id, name }), so the client can
 // show "From: <set name>". If the set was deleted, setId is null and the problem simply has no tag.
@@ -26,6 +39,7 @@ const SET_NAME = { path: 'source.setId', select: 'name' };
 
 // GET /api/problems?topic=graphs&level=hard&status=todo&set=<setId> -> newest first. All filters are optional.
 // "set" means: only the problems that came from that problem set.
+// With ?page=1&limit=20 it sends one page instead of the whole list: { items, total, page, pages }.
 async function getProblems(req, res) {
   const filter = { user: req.user._id };
 
@@ -56,11 +70,27 @@ async function getProblems(req, res) {
 
   // -1 means descending: the most recently solved problem first. A "todo" problem has no date, so
   // those come last. For the same day (or no date) the lower sheet number comes first, which keeps
-  // an imported sheet in its own order; after that, the newest entry first.
-  const problems = await Problem.find(filter)
-    .sort({ solvedOn: -1, number: 1, createdAt: -1 })
-    .populate(SET_NAME);
-  res.json(problems);
+  // an imported sheet in its own order; after that, the newest entry first. The _id decides when all of
+  // that is equal. Without a fixed order a problem could show up on two pages.
+  const search = Problem.find(filter).sort({ solvedOn: -1, number: 1, createdAt: -1, _id: -1 }).populate(SET_NAME);
+  if (req.query.page === undefined) {
+    return res.json(await search);
+  }
+
+  const wantedPage = Number(req.query.page);
+  const limit = req.query.limit === undefined ? DEFAULT_PAGE_SIZE : Number(req.query.limit);
+  if (!Number.isInteger(wantedPage) || wantedPage < 1) {
+    return sendError(res, 400, 'page must be a whole number of 1 or more');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
+    return sendError(res, 400, `limit must be a whole number from 1 to ${MAX_PAGE_SIZE}`);
+  }
+
+  const total = await Problem.countDocuments(filter);
+  const pages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(wantedPage, pages); // the last page can be gone after a delete: then send the one before
+  const items = await search.skip((page - 1) * limit).limit(limit);
+  res.json({ items, total, page, pages });
 }
 
 // GET /api/problems/sets -> the problem sets this user has problems from: [{ _id, name }].
@@ -105,8 +135,10 @@ async function getProblemStats(req, res) {
 
 // POST /api/problems -> log a problem. 201 means "created".
 async function createProblem(req, res) {
-  // The owner is set from the token. Whatever the request body says about "user" is overwritten.
-  const problem = await Problem.create({ ...withoutSource(req.body), user: req.user._id });
+  if ((await roomLeft(Problem, req.user._id, MAX_PROBLEMS_PER_USER)) < 1) {
+    return sendError(res, 400, limitMessage(MAX_PROBLEMS_PER_USER, 'problems'));
+  }
+  const problem = await Problem.create({ ...pickFields(req.body, PROBLEM_FIELDS), user: req.user._id });
   res.status(201).json(problem);
 }
 
@@ -119,8 +151,8 @@ async function updateProblem(req, res) {
     return sendError(res, 404, 'Problem not found');
   }
 
-  const changes = withoutSource(req.body ?? {});
-  problem.set({ ...changes, user: req.user._id }); // "user" is set again so the problem cannot be handed over
+  const changes = pickFields(req.body, PROBLEM_FIELDS);
+  problem.set(changes);
   // The date follows the status. A todo has none; moving a todo to solved or attempted gives it
   // today's date unless the request sent one. (An explicit null is left alone: it is an error.)
   if (problem.status === 'todo') {
@@ -235,6 +267,11 @@ async function importProblems(req, res) {
   }
 
   if (toInsert.length > 0) {
+    const room = await roomLeft(Problem, req.user._id, MAX_PROBLEMS_PER_USER);
+    if (toInsert.length > room) {
+      // All or nothing: half a sheet would only be confusing.
+      return sendError(res, 400, `${limitMessage(MAX_PROBLEMS_PER_USER, 'problems')} This sheet has ${toInsert.length} new ones, and there is room for ${Math.max(room, 0)}.`);
+    }
     await Problem.insertMany(toInsert);
   }
   res.json({ added: toInsert.length, skipped, errors });

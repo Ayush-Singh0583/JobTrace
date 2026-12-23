@@ -4,17 +4,19 @@ const bcrypt = require('bcryptjs');
 // Tests sign tokens with a made-up secret, so they work without JWT_SECRET in .env.
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-only-secret';
 process.env.ADMIN_JWT_SECRET = process.env.ADMIN_JWT_SECRET || 'test-only-admin-secret';
+process.env.OTP_SECRET_KEY = process.env.OTP_SECRET_KEY || 'test-only-otp-key';
 
 // Shared by the tests. Registers a user through the real API and gives back a small "api" object
 // that works like supertest's request(app) but sends that user's token on every call:
 //   const { api, user } = await loginAs(app, 'a@test.com');
 //   const res = await api.get('/api/drives');
 let counter = 0;
+let usernameCounter = 0;
 
 async function loginAs(app, email = `user${++counter}@test.com`) {
   const res = await request(app)
     .post('/api/auth/register')
-    .send({ name: 'Test User', email, password: 'password123' });
+    .send({ username: `student_${++usernameCounter}`, name: 'Test User', email, password: 'password123' });
   if (res.status !== 201) {
     throw new Error(`Could not register the test user: ${res.status} ${JSON.stringify(res.body)}`);
   }
@@ -39,8 +41,9 @@ function apiWithToken(app, token) {
 let adminCounter = 0;
 async function loginAsAdmin(app, email = `admin${++adminCounter}@test.com`) {
   const Admin = require('../src/models/Admin'); // loaded here so tests that never use it do not need it
-  await Admin.create({ name: 'Test Admin', email, passwordHash: await bcrypt.hash('adminpass123', 4) });
-  const res = await request(app).post('/api/admin/auth/login').send({ email, password: 'adminpass123' });
+  const username = `office_${++usernameCounter}`;
+  await Admin.create({ username, name: 'Test Admin', email, passwordHash: await bcrypt.hash('adminpass123', 4) });
+  const res = await request(app).post('/api/admin/auth/login').send({ username, password: 'adminpass123' });
   if (res.status !== 200) {
     throw new Error(`Could not log in the test admin: ${res.status} ${JSON.stringify(res.body)}`);
   }

@@ -1,25 +1,15 @@
 const mongoose = require('mongoose');
-const { CAMPUS_STATUSES, PLACEMENT_CAP_LPA } = require('../config/constants');
+const { BRANCHES, CAMPUS_STATUSES, PLACEMENT_CAP_LPA } = require('../config/constants');
 
 // A drive made by the placement office (an admin). Students do not own it: they "track" it, which
 // creates their own Drive that points here (see models/Drive.js). The rules for the shared fields
 // (company, role, ctcLPA, ...) are the same as for a student's own drive.
 
-// "ise, CSE , ise" -> ["ise", "CSE"]: trimmed, no empty names, no repeats (capitals ignored).
+// ["ise", " CSE ", "ISE", ""] -> ["ISE", "CSE"]: trimmed, in capitals, no empty names, no repeats.
 function cleanBranches(list) {
   if (!Array.isArray(list)) return list; // not a list: Mongoose reports the cast error
-  const seen = new Set();
-  const out = [];
-  for (const item of list) {
-    const name = typeof item === 'string' ? item.trim() : item;
-    if (name === '' || name === undefined || name === null) continue;
-    const key = String(name).toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push(name);
-    }
-  }
-  return out;
+  const names = list.map((name) => String(name ?? '').trim().toUpperCase());
+  return [...new Set(names)].filter((name) => name !== '');
 }
 
 const campusDriveSchema = new mongoose.Schema(
@@ -74,9 +64,12 @@ const campusDriveSchema = new mongoose.Schema(
     // Who may apply. An empty branch list means "every branch"; no minCgpa means "any CGPA".
     eligibility: {
       branches: {
-        type: [{ type: String, maxlength: [40, 'A branch name must be at most 40 characters'] }],
+        type: [String],
         set: cleanBranches,
-        validate: [(list) => list.length <= 20, 'At most 20 branches'],
+        validate: [
+          (list) => list.every((name) => BRANCHES.includes(name)),
+          'Branches must be from this list: ' + BRANCHES.join(', '),
+        ],
         default: [],
       },
       minCgpa: {

@@ -7,7 +7,9 @@
 // (tests/separation.test.js checks that no other file crosses over.)
 const Drive = require('../models/Drive');
 const Problem = require('../models/Problem');
-const { daysUntil, weakestTopics } = require('../utils/prep');
+const { weakestTopics } = require('../utils/prep');
+const { daysUntil } = require('../utils/plainDate');
+const sendError = require('../utils/sendError');
 
 // GET /api/drives/:id/prep -> what to practise before this drive's test.
 // { weakestTopics: [{ topic, score }, ...], daysToTest: 5 }. daysToTest is null when no test date is set.
@@ -16,7 +18,7 @@ async function getDrivePrep(req, res) {
   // A tracked campus drive has its test date on the campus drive, so that is loaded too.
   const drive = await Drive.findOne({ _id: req.params.id, user: req.user._id }).populate('campusDrive');
   if (!drive) {
-    return res.status(404).json({ error: { message: 'Drive not found', details: null } });
+    return sendError(res, 404, 'Drive not found');
   }
 
   const testDate = drive.source === 'campus' ? drive.campusDrive?.testDate : drive.testDate;

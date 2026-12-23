@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
 const { loginAs, loginAsAdmin } = require('./authHelper');
+const { plainDate } = require('./dateHelper');
 const { csvCell, toCsv } = require('../src/utils/csv');
 
 // Safety first: throws (and Jest stops) if the test database is missing or could be the real one.
@@ -17,7 +18,6 @@ const ExportLog = require('../src/models/ExportLog');
 
 jest.setTimeout(30000); // many requests to a remote test database
 
-const dateOnly = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
 let admin;
 
@@ -25,7 +25,7 @@ async function makeCampusDrive(overrides = {}) {
   const created = await admin.api.post('/api/admin/campus-drives').send({
     company: 'Northwind',
     role: 'Software Engineer',
-    applyDeadline: dateOnly(10),
+    applyDeadline: plainDate(10),
     ...overrides,
   });
   expect(created.status).toBe(201);
@@ -35,11 +35,12 @@ async function makeCampusDrive(overrides = {}) {
 }
 
 // A student with a complete profile who has applied to the drive.
+let usnCounter = 100;
 async function applied(campus, profile = {}, email) {
   const student = await loginAs(app, email);
   const saved = await student.api.put('/api/profile').send({
     fullName: 'Asha Rao',
-    usn: `1RV23IS${String(Math.floor(Math.random() * 900) + 100)}`,
+    usn: `1RV23IS${++usnCounter}`, // every student has their own
     branch: 'ISE',
     phone: '9876543210',
     cgpa: 8.5,
@@ -166,8 +167,12 @@ describe('the applicant export', () => {
 
   test('4. a name like =1+1 is exported as text, not as a formula', async () => {
     const campus = await makeCampusDrive();
-    await applied(campus, { fullName: '=1+1', branch: '@SUM(A1)' }, 'evil@test.com');
-    await applied(campus, { fullName: '-2+3', branch: '+CSE' }, 'evil2@test.com');
+    await applied(campus, { fullName: '=1+1' }, 'evil@test.com');
+    await applied(campus, { fullName: '-2+3' }, 'evil2@test.com');
+    // Branches come from a fixed list now, but an application from before that can hold any text.
+    const setBranch = (email, branch) => Application.updateOne({ 'profileSnapshot.email': email }, { 'profileSnapshot.branch': branch });
+    await setBranch('evil@test.com', '@SUM(A1)');
+    await setBranch('evil2@test.com', '+CSE');
     await applied(campus, { fullName: 'Rao, "Asha"' }, 'comma@test.com');
 
     const text = (await exportCsv(campus)).text;

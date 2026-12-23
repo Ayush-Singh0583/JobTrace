@@ -78,7 +78,7 @@ describe('the placement office: making and running a campus drive', () => {
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('draft');
     expect(res.body.isArchived).toBe(false);
-    expect(res.body.eligibility).toMatchObject({ branches: ['ISE', 'cse'], minCgpa: 7.5 }); // trimmed, no repeats, no empty names
+    expect(res.body.eligibility).toMatchObject({ branches: ['ISE', 'CSE'], minCgpa: 7.5 }); // trimmed, in capitals, no repeats, no empty names
 
     const bad = await admin.api.post('/api/admin/campus-drives').send({
       company: 'A',
@@ -383,6 +383,30 @@ describe('off-campus drives', () => {
     expect(edit.body).toMatchObject({ company: 'Acme 2', ctcLPA: 5, source: 'offcampus' });
     expect((await student.api.put(`/api/drives/${res.body._id}`).send({ company: '' })).status).toBe(400);
     expect((await student.api.post('/api/drives').send({ applyDeadline: daysFromNow(5) })).status).toBe(400);
+  });
+
+  test('18b. a MongoDB command in the body does nothing: no drive in another list, no peek at a draft', async () => {
+    const student = await loginAs(app);
+    const other = await loginAs(app);
+    const draft = await CampusDrive.create({ company: 'Secret Draft', role: 'Intern', applyDeadline: daysFromNow(9) });
+    const own = { company: 'Acme', role: 'Intern', applyDeadline: daysFromNow(5) };
+    const drive = (await student.api.post('/api/drives').send(own)).body;
+
+    await student.api.put(`/api/drives/${drive._id}`).send({ $set: { user: other.user._id } });
+    expect((await other.api.get('/api/drives')).body).toEqual([]);
+
+    await student.api.put(`/api/drives/${drive._id}`).send({ $set: { source: 'campus', campusDrive: draft._id } });
+    expect((await student.api.get(`/api/drives/${drive._id}`)).body).toMatchObject({ company: 'Acme', source: 'offcampus' });
+  });
+
+  test('18c. a request without a body never crashes the server', async () => {
+    const student = await loginAs(app);
+    const campus = await makeCampusDrive();
+    const mine = await track(student, campus._id);
+    expect((await student.api.put(`/api/drives/${mine._id}`)).status).toBe(200); // nothing to change
+    expect((await student.api.post('/api/drives')).status).toBe(400);
+    expect((await student.api.put('/api/profile')).status).toBe(400);
+    expect((await admin.api.post('/api/admin/campus-drives')).status).toBe(400);
   });
 
   test('19. the Drives list shows both kinds and filters by source; old drives without a source count as off-campus', async () => {

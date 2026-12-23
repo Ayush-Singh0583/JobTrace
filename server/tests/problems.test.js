@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { getTestUri } = require('./testDb');
 const { loginAs } = require('./authHelper');
+const { plainDate } = require('./dateHelper');
 
 // Safety first: this throws (and Jest stops) if the test database is missing or
 // could be the real one. It runs before anything connects to a database.
@@ -20,15 +21,6 @@ const DAY = 24 * 60 * 60 * 1000;
 // ISO date string n days from now (negative n = in the past).
 function daysFromNow(n) {
   return new Date(Date.now() + n * DAY).toISOString();
-}
-
-// A plain date "YYYY-MM-DD" for today + n days on the local calendar. This is exactly what the
-// form's date input sends. The server stores it as midnight UTC.
-function localDate(n) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  const pad = (x) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 // A valid problem body. Each test passes only the fields it wants to change.
@@ -111,6 +103,14 @@ describe('Problems API: create and validation', () => {
     expect(badStatus.body.error.details.status).toBeDefined();
   });
 
+  test('3b. a status cannot be emptied', async () => {
+    const problem = await createProblem();
+    const res = await api.put(`/api/problems/${problem._id}`).send({ status: null });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.status).toBeDefined();
+  });
+
   test('4. a title of 1 or 121 characters returns 400', async () => {
     const tooShort = await api.post('/api/problems').send(problemBody({ title: 'A' }));
     expect(tooShort.status).toBe(400);
@@ -152,13 +152,11 @@ describe('Problems API: create and validation', () => {
   });
 
   // Test 6 above sends full timestamps. The form sends a plain "YYYY-MM-DD", so these two
-  // check the real payload at the edge of "today". (The server's "today" is its own local day, so
-  // the "tomorrow" check holds when the server is at UTC or east of it, like India. Known
-  // limitation: in a time zone west of UTC the server accepts tomorrow's date for some hours.)
+  // check the real payload at the edge of "today" (the day in India, see dates.test.js).
   test('6b. a plain date for today is accepted', async () => {
     const res = await api
       .post('/api/problems')
-      .send(problemBody({ solvedOn: localDate(0) }));
+      .send(problemBody({ solvedOn: plainDate(0) }));
 
     expect(res.status).toBe(201);
   });
@@ -166,7 +164,7 @@ describe('Problems API: create and validation', () => {
   test('6c. a plain date for tomorrow is rejected', async () => {
     const res = await api
       .post('/api/problems')
-      .send(problemBody({ solvedOn: localDate(1) }));
+      .send(problemBody({ solvedOn: plainDate(1) }));
 
     expect(res.status).toBe(400);
     expect(res.body.error.details.solvedOn).toMatch(/future/i);
@@ -317,7 +315,7 @@ describe('Problems API: todo, the new fields and the status route', () => {
     expect(todo.solvedOn).toBeUndefined();
 
     const solved = await createProblem({ title: 'Valid Anagram' });
-    expect(solved.solvedOn.slice(0, 10)).toBe(localDate(0));
+    expect(solved.solvedOn.slice(0, 10)).toBe(plainDate(0));
   });
 
   test('18. number, companies and notes are saved, and their rules are checked', async () => {
@@ -370,7 +368,7 @@ describe('Problems API: todo, the new fields and the status route', () => {
     const solved = await api.patch(`/api/problems/${todo._id}/status`).send({ status: 'solved' });
     expect(solved.status).toBe(200);
     expect(solved.body.status).toBe('solved');
-    expect(solved.body.solvedOn.slice(0, 10)).toBe(localDate(0));
+    expect(solved.body.solvedOn.slice(0, 10)).toBe(plainDate(0));
 
     const back = await api.patch(`/api/problems/${todo._id}/status`).send({ status: 'todo' });
     expect(back.body.status).toBe('todo');
@@ -380,9 +378,9 @@ describe('Problems API: todo, the new fields and the status route', () => {
   });
 
   test('22. PATCH solved on a problem that is already solved keeps its date', async () => {
-    const old = await createProblem({ title: 'Old one', solvedOn: localDate(-10) });
+    const old = await createProblem({ title: 'Old one', solvedOn: plainDate(-10) });
     const res = await api.patch(`/api/problems/${old._id}/status`).send({ status: 'solved' });
-    expect(res.body.solvedOn.slice(0, 10)).toBe(localDate(-10));
+    expect(res.body.solvedOn.slice(0, 10)).toBe(plainDate(-10));
   });
 
   test('23. PATCH status rejects other statuses, a bad id and an unknown id', async () => {
@@ -403,7 +401,7 @@ describe('Problems API: todo, the new fields and the status route', () => {
     const todo = await createProblem({ title: 'Course Schedule', status: 'todo' });
     const solved = await api.put(`/api/problems/${todo._id}`).send({ status: 'solved' });
     expect(solved.status).toBe(200);
-    expect(solved.body.solvedOn.slice(0, 10)).toBe(localDate(0));
+    expect(solved.body.solvedOn.slice(0, 10)).toBe(plainDate(0));
 
     const back = await api.put(`/api/problems/${todo._id}`).send({ status: 'todo' });
     expect(back.body.solvedOn).toBeUndefined();
@@ -449,5 +447,52 @@ describe('Problems API: stats with todo problems', () => {
     await createProblem({ title: 'Todo array', topic: 'arrays', status: 'todo' });
     const withTodo = await api.get('/api/problems/stats');
     expect(withTodo.body.weakestTopics).toEqual(empty.body.weakestTopics);
+  });
+});
+
+describe('Problems API: page by page', () => {
+  // 45 to-do problems saved at the same moment (like an imported sheet, but without numbers), and 2 solved ones.
+  async function fillList() {
+    const row = (i) => ({ user: testUser._id, title: `Problem ${i}`, topic: i < 25 ? 'arrays' : 'graphs', level: 'easy', status: 'todo' });
+    await Problem.insertMany(Array.from({ length: 45 }, (_, i) => row(i)));
+    await createProblem({ title: 'Solved today' });
+    await createProblem({ title: 'Solved before', solvedOn: daysFromNow(-3) });
+  }
+  const page = async (query) => (await api.get(`/api/problems?${query}`)).body;
+
+  test('28. the pages together are the whole list: same order, nothing twice, nothing missing', async () => {
+    await fillList();
+    const all = (await api.get('/api/problems')).body;
+    const pages = [await page('page=1&limit=20'), await page('page=2&limit=20'), await page('page=3&limit=20')];
+
+    expect(pages.map((p) => p.items.length)).toEqual([20, 20, 7]);
+    expect(pages[1]).toMatchObject({ total: 47, page: 2, pages: 3 });
+    expect(pages.flatMap((p) => p.items).map((p) => p._id)).toEqual(all.map((p) => p._id));
+    expect(pages[0].items[0].title).toBe('Solved today');
+    expect((await page('page=1')).items).toHaveLength(20); // the size when no limit is sent
+  });
+
+  test('29. the filters count too', async () => {
+    await fillList();
+    const graphs = await page('page=1&limit=5&topic=graphs&status=todo');
+    expect(graphs).toMatchObject({ total: 20, page: 1, pages: 4 });
+    expect(graphs.items).toHaveLength(5);
+    expect(graphs.items.every((p) => p.topic === 'graphs')).toBe(true);
+  });
+
+  test('30. a page after the last one gives the last page; an empty list is one empty page', async () => {
+    expect(await page('page=1')).toEqual({ items: [], total: 0, page: 1, pages: 1 });
+    await fillList();
+    const last = await page('page=99&limit=20');
+    expect(last).toMatchObject({ total: 47, page: 3, pages: 3 });
+    expect(last.items).toHaveLength(7);
+  });
+
+  test('31. page and limit must be whole numbers, and a page has at most 100 problems', async () => {
+    for (const query of ['page=0', 'page=-1', 'page=1.5', 'page=abc', 'page=', 'page=1&limit=0', 'page=1&limit=101', 'page=1&limit=x']) {
+      const res = await api.get(`/api/problems?${query}`);
+      expect({ query, status: res.status }).toEqual({ query, status: 400 });
+    }
+    expect((await api.get('/api/problems?page=1&limit=100')).status).toBe(200);
   });
 });

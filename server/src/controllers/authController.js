@@ -2,41 +2,27 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 const { signToken } = require('../utils/token');
 const { assignPublishedSets } = require('../utils/publishSet');
-const { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } = require('../config/constants');
+const { SALT_ROUNDS, passwordProblem } = require('../utils/password');
+const cleanEmail = require('../utils/cleanEmail');
+const sendError = require('../utils/sendError');
 
-const SALT_ROUNDS = 10; // how much work bcrypt does. More rounds = slower to hash and slower to crack.
-
-// A hash of a password nobody has. A login for an email that does not exist still runs one bcrypt
+// A hash of a password nobody has. A login for an account that does not exist still runs one bcrypt
 // check against this, so that case takes as long as a wrong password and the time does not give
-// away which emails have accounts.
+// away who has an account.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', SALT_ROUNDS);
 
-function sendError(res, status, message, details = null) {
-  return res.status(status).json({ error: { message, details } });
-}
-
-// "  Me@Mail.COM " -> "me@mail.com". Used before every email lookup.
-function cleanEmail(email) {
-  return typeof email === 'string' ? email.trim().toLowerCase() : '';
-}
-
-// POST /api/auth/register  { name, email, password }  ->  201 { token, user }
+// POST /api/auth/register  { username, name, email, password }  ->  201 { token, user }
 async function register(req, res) {
-  const { name, email, password } = req.body ?? {};
+  const { username, name, email, password } = req.body ?? {};
 
   // Collect every problem first, so the form can show all its messages at once.
   const details = {};
-  if (typeof password !== 'string' || password === '') {
-    details.password = 'Password is required';
-  } else if (password.length < MIN_PASSWORD_LENGTH) {
-    details.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
-  } else if (password.length > MAX_PASSWORD_LENGTH) {
-    details.password = `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
-  }
+  const problem = passwordProblem(password);
+  if (problem) details.password = problem;
 
-  // The name and email rules live in the User model. validate() runs them without saving.
+  // The username, name and email rules live in the User model. validate() runs them without saving.
   // The hash is not made yet, so a placeholder stands in for it here.
-  const user = new User({ name, email: cleanEmail(email), passwordHash: 'placeholder' });
+  const user = new User({ username, name, email: cleanEmail(email), passwordHash: 'placeholder' });
   try {
     await user.validate();
   } catch (err) {
@@ -50,6 +36,9 @@ async function register(req, res) {
     return sendError(res, 400, 'Validation failed', details);
   }
 
+  if (await User.findByUsername(user.username)) {
+    return sendError(res, 409, 'This username is already taken', { username: 'This username is already taken' });
+  }
   const taken = await User.findOne({ email: user.email });
   if (taken) {
     return sendError(res, 409, 'An account with this email already exists', {
@@ -71,21 +60,22 @@ async function register(req, res) {
   res.status(201).json({ token: signToken(user._id), user });
 }
 
-// POST /api/auth/login  { email, password }  ->  200 { token, user }
-// A wrong email and a wrong password give the SAME answer, so nobody can use the login to find
-// out which emails have an account.
+// POST /api/auth/login  { username, password }  or  { email, password }  ->  200 { token, user }
+// An unknown account and a wrong password give the SAME answer, so nobody can use the login to find
+// out who has an account.
 async function login(req, res) {
-  const { email, password } = req.body ?? {};
-  if (typeof email !== 'string' || typeof password !== 'string' || email === '' || password === '') {
-    return sendError(res, 400, 'Email and password are required');
+  const { username, email, password } = req.body ?? {};
+  const who = username ?? email; // the username is the main way, the email is the other option
+  if (typeof who !== 'string' || typeof password !== 'string' || who === '' || password === '') {
+    return sendError(res, 400, 'Username (or email) and password are required');
   }
 
   // passwordHash is hidden by default (select: false), so we ask for it here on purpose.
-  const user = await User.findOne({ email: cleanEmail(email) }).select('+passwordHash');
+  const user = await User.findByLogin({ username, email }).select('+passwordHash');
   const passwordMatches = await bcrypt.compare(password, user ? user.passwordHash : DUMMY_HASH);
 
   if (!user || !passwordMatches) {
-    return sendError(res, 401, 'Email or password is wrong');
+    return sendError(res, 401, `${username == null ? 'Email' : 'Username'} or password is wrong`);
   }
 
   res.json({ token: signToken(user._id), user });

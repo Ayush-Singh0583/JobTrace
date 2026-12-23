@@ -1,4 +1,5 @@
 const { rateLimit } = require('express-rate-limit');
+const visitorKey = require('../utils/visitorKey');
 const { AUTH_RATE_LIMIT_MAX, AUTH_RATE_LIMIT_WINDOW_MINUTES } = require('../config/constants');
 
 // Makes a "rate limiter": a gate that counts requests per IP address. Once an address has used up
@@ -12,6 +13,7 @@ function createAuthLimiter({ max = AUTH_RATE_LIMIT_MAX, skipInTests = true } = {
   return rateLimit({
     windowMs: AUTH_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
     limit: max,
+    keyGenerator: visitorKey, // who is counted (see utils/visitorKey.js)
     standardHeaders: 'draft-7', // tells the browser how many tries are left (RateLimit headers)
     legacyHeaders: false,
     skip: () => skipInTests && process.env.NODE_ENV === 'test',

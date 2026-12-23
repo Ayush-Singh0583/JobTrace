@@ -1,58 +1,15 @@
-const mongoose = require('mongoose');
 const ProblemSet = require('../models/ProblemSet');
 const Problem = require('../models/Problem');
 const User = require('../models/User');
-const { publishSetToAllUsers } = require('../utils/publishSet');
+const { startPublishJob, runPublishJob } = require('../utils/publishSet');
 const { MAX_SET_ITEMS, SET_STATS_TOP_COUNT } = require('../config/constants');
+const sendError = require('../utils/sendError');
+const { pickItem, itemProblem, titleKey, findSet } = require('../utils/setItems');
 
-// What the admin panel can do with problem sets. Everything here is about SETS and TOTALS.
+// What the admin panel can do with problem sets (the questions inside one: adminSetItemController.js).
+// Everything here is about SETS and TOTALS.
 // There is no function that lists a user, a user's drives or a user's problems: the stats below
 // only ever return counts.
-
-function sendError(res, status, message, details = null) {
-  return res.status(status).json({ error: { message, details } });
-}
-
-// The fields of an item, taken one by one from a request (anything else in the body is ignored).
-// An empty text from a CSV cell means "not given", so it is left out.
-const ITEM_FIELDS = ['number', 'title', 'link', 'topic', 'level', 'companies', 'notes'];
-function pickItem(raw) {
-  const item = {};
-  for (const field of ITEM_FIELDS) {
-    const value = raw[field];
-    if (value !== undefined && value !== null && value !== '') {
-      item[field] = value;
-    }
-  }
-  return item;
-}
-
-// Checks one item against the item rules. Returns the first problem as text, or '' when it is fine.
-function itemProblem(item) {
-  const probe = new ProblemSet({ name: 'probe', items: [item] });
-  const err = probe.validateSync();
-  if (!err) return '';
-  const key = Object.keys(err.errors).find((k) => k.startsWith('items.'));
-  return key ? err.errors[key].message : err.message;
-}
-
-// Loads a set, or sends 404. Returns null when it already answered.
-async function findSet(req, res) {
-  if (!mongoose.isValidObjectId(req.params.id)) {
-    sendError(res, 400, 'Invalid set id');
-    return null;
-  }
-  const set = await ProblemSet.findById(req.params.id);
-  if (!set) {
-    sendError(res, 404, 'Set not found');
-    return null;
-  }
-  return set;
-}
-
-function titleKey(title) {
-  return String(title).trim().toLowerCase();
-}
 
 // GET /api/admin/sets -> every set, without its items (just how many it has)
 async function listSets(req, res) {
@@ -95,14 +52,14 @@ async function createSet(req, res) {
   const good = [];
   const errors = [];
   const seen = new Set();
-  rawItems.forEach((raw, index) => {
+  for (const [index, raw] of rawItems.entries()) {
     const row = index + 1;
     if (!raw || typeof raw !== 'object') {
       errors.push({ row, message: 'This row is not valid' });
-      return;
+      continue;
     }
     const item = pickItem(raw);
-    const problem = itemProblem(item);
+    const problem = await itemProblem(item);
     if (problem) {
       errors.push({ row, message: problem });
     } else if (seen.has(titleKey(item.title))) {
@@ -111,7 +68,7 @@ async function createSet(req, res) {
       seen.add(titleKey(item.title));
       good.push(item);
     }
-  });
+  }
 
   // Validation errors of the name or description come back as a normal 400 (errorHandler).
   const set = await ProblemSet.create({ name, description, autoAssignNewUsers: autoAssignNewUsers === true, items: good });
@@ -162,101 +119,31 @@ async function deleteSet(req, res) {
   res.status(204).send();
 }
 
-// POST /api/admin/sets/:id/items  { title, topic, level, ... } -> 201 the new item
-async function addItem(req, res) {
-  const set = await findSet(req, res);
-  if (!set) return;
-  if (set.items.length >= MAX_SET_ITEMS) {
-    return sendError(res, 400, `A set can have at most ${MAX_SET_ITEMS} items`);
-  }
-
-  const item = pickItem(req.body ?? {});
-  const problem = itemProblem(item);
-  if (problem) {
-    return sendError(res, 400, problem);
-  }
-  if (set.items.some((i) => titleKey(i.title) === titleKey(item.title))) {
-    return sendError(res, 409, 'This set already has an item with that title');
-  }
-
-  set.items.push(item);
-  await set.save();
-  res.status(201).json(set.items[set.items.length - 1]);
-}
-
-// Finds one item of a set, or sends 404. Returns null when it already answered.
-function findItem(set, req, res) {
-  const item = mongoose.isValidObjectId(req.params.itemId) ? set.items.id(req.params.itemId) : null;
-  if (!item) {
-    sendError(res, 404, 'Item not found');
-    return null;
-  }
-  return item;
-}
-
-// PUT /api/admin/sets/:id/items/:itemId -> change an item.
-// This changes the set only. Problems that users already received keep what they were given.
-async function updateItem(req, res) {
-  const set = await findSet(req, res);
-  if (!set) return;
-  const item = findItem(set, req, res);
-  if (!item) return;
-
-  // Fields sent as "" or null are cleared (the form sends them when a box is emptied).
-  const body = req.body ?? {};
-  const changes = pickItem(body);
-  const merged = {};
-  for (const field of ITEM_FIELDS) {
-    merged[field] = field in body ? changes[field] : item[field];
-  }
-  const problem = itemProblem(pickItem(merged));
-  if (problem) {
-    return sendError(res, 400, problem);
-  }
-  if (set.items.some((i) => !i._id.equals(item._id) && titleKey(i.title) === titleKey(merged.title))) {
-    return sendError(res, 409, 'This set already has an item with that title');
-  }
-
-  for (const field of ITEM_FIELDS) {
-    item[field] = merged[field];
-  }
-  await set.save();
-  res.json(item);
-}
-
-// DELETE /api/admin/sets/:id/items/:itemId -> 204. Users keep the copies they already have.
-async function deleteItem(req, res) {
-  const set = await findSet(req, res);
-  if (!set) return;
-  const item = findItem(set, req, res);
-  if (!item) return;
-  set.items.pull(item._id);
-  await set.save();
-  res.status(204).send();
-}
-
 // POST /api/admin/sets/:id/publish -> gives the set to every user. Safe to press again: only the
-// items a user does not have yet are added. Answers { users, added, skipped }.
+// items a user does not have yet are added. Answers 202 ("accepted") with { set } at once and goes on in
+// the background: set.publishJob has the progress (GET /api/admin/sets/:id sends it too).
 async function publishSet(req, res) {
-  const set = await findSet(req, res);
-  if (!set) return;
-  if (set.items.length === 0) {
+  const found = await findSet(req, res);
+  if (!found) return;
+  if (found.items.length === 0) {
     return sendError(res, 400, 'Add at least one item before publishing');
   }
 
-  if (!set.isPublished) {
-    set.isPublished = true;
-    set.publishedAt = new Date();
-    await set.save();
+  const set = await startPublishJob(found);
+  if (!set) {
+    return sendError(res, 409, 'This set is being published right now');
   }
-  const result = await publishSetToAllUsers(set);
-  res.json({ ...result, set });
+  res.status(202).json({ set });
+  runPublishJob(set); // on purpose without "await": the answer is already on its way
 }
 
 // POST /api/admin/sets/:id/unpublish -> new accounts stop receiving it. Nothing is taken from users.
 async function unpublishSet(req, res) {
   const set = await findSet(req, res);
   if (!set) return;
+  if (set.publishJob?.status === 'running') {
+    return sendError(res, 409, 'This set is being published right now. Wait until it is done.');
+  }
   set.isPublished = false;
   await set.save();
   res.json(set);
@@ -320,9 +207,6 @@ module.exports = {
   getSet,
   updateSet,
   deleteSet,
-  addItem,
-  updateItem,
-  deleteItem,
   publishSet,
   unpublishSet,
   getSetStats,

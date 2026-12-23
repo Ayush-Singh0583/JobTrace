@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const accountFields = require('./accountFields');
 
 // A person who has an account. We never store the password itself, only passwordHash:
 // a scrambled version made with bcrypt that cannot be turned back into the password.
@@ -27,18 +28,10 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
   },
-  {
-    timestamps: true,
-    toJSON: {
-      // Runs whenever a user is turned into JSON for a response. Even if the hash was loaded by
-      // mistake, it is removed here, so it can never be sent to the browser.
-      transform(doc, ret) {
-        delete ret.passwordHash;
-        delete ret.__v;
-        return ret;
-      },
-    },
-  }
+  { timestamps: true }
 );
+
+// username, the reset codes, and a toJSON that never sends the password hash or the code secrets.
+userSchema.plugin(accountFields);
 
 module.exports = mongoose.model('User', userSchema);

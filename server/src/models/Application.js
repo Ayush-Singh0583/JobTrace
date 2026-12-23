@@ -2,8 +2,7 @@ const mongoose = require('mongoose');
 
 // A student's application to a campus drive through the placement office.
 // profileSnapshot is a COPY of the profile fields at the moment of applying: it is the only
-// personal data an admin ever sees. (Applying itself is added in part 2; the model is here so the
-// admin totals can already count applications.)
+// personal data an admin ever sees.
 const profileSnapshotSchema = new mongoose.Schema(
   {
     fullName: String,
@@ -31,5 +30,8 @@ const applicationSchema = new mongoose.Schema(
 
 // One application per student per campus drive.
 applicationSchema.index({ user: 1, campusDrive: 1 }, { unique: true });
+
+// For the office's applicants list and its counts: all applications of one drive.
+applicationSchema.index({ campusDrive: 1, status: 1 });
 
 module.exports = mongoose.model('Application', applicationSchema);

@@ -68,6 +68,7 @@ const driveSchema = new mongoose.Schema(
     },
     stage: {
       type: String,
+      required: [true, 'Stage is required'], // so it cannot be emptied later (a new drive gets the default)
       enum: { values: STAGES, message: 'Stage must be one of: ' + STAGES.join(', ') },
       default: 'interested',
     },
@@ -98,12 +99,18 @@ driveSchema.virtual('isAboveCap').get(function () {
 });
 
 // The same company + role pair cannot be saved twice BY THE SAME PERSON (MongoDB rejects it with
-// error 11000). Two different people can both track "Acme Labs, Intern".
+// error 11000). Two different people can both track "Acme Labs, Intern". The collation with strength 2
+// ignores capitals, so "google" is the same company as "Google".
 // Only drives that have a company are in this index: tracked campus drives have none, and without
 // the filter all of a student's campus drives would count as the same (empty) company + role.
 driveSchema.index(
   { user: 1, company: 1, role: 1 },
-  { unique: true, partialFilterExpression: { company: { $exists: true } } }
+  {
+    name: 'one_drive_per_company_and_role',
+    unique: true,
+    collation: { locale: 'en', strength: 2 },
+    partialFilterExpression: { company: { $exists: true } },
+  }
 );
 
 // A student can track a campus drive only once.
@@ -111,5 +118,9 @@ driveSchema.index(
   { user: 1, campusDrive: 1 },
   { unique: true, partialFilterExpression: { campusDrive: { $exists: true } } }
 );
+
+// For the placement office's counts ("how many students track this drive?"). Without it MongoDB would
+// have to read every drive of every student.
+driveSchema.index({ campusDrive: 1 }, { partialFilterExpression: { campusDrive: { $exists: true } } });
 
 module.exports = mongoose.model('Drive', driveSchema);

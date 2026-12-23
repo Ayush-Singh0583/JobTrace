@@ -1,4 +1,4 @@
-// A safety check shared by the scripts that WRITE to the database (seed:demo, create:admin).
+// A safety check shared by the scripts that WRITE to the database (seed:demo, seed:office, create:admin, add:usernames).
 // They run only on a database whose name ends in "_dev", so a script can never hit the live
 // database by accident (for example when .env points at it). To run one on purpose anyway, add
 // --allow-live:  npm run create:admin -- --allow-live --email ... --name ...
