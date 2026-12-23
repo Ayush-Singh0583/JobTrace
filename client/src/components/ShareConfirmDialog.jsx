@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import useDialog from '../hooks/useDialog'
 import ErrorMessage from './ErrorMessage'
 import CapWarning from './CapWarning'
 import { sharedFields } from '../utils/profileValidation'
@@ -14,25 +14,11 @@ import { sharedFields } from '../utils/profileValidation'
 //   onConfirm  called by "Share and apply"
 //   onCancel   called by Cancel or Esc
 function ShareConfirmDialog({ open, drive, profile, email, busy = false, error = '', onConfirm, onCancel }) {
-  const dialogRef = useRef(null)
-
-  useEffect(() => {
-    const dialog = dialogRef.current
-    if (open && !dialog.open) {
-      dialog.showModal()
-    } else if (!open && dialog.open) {
-      dialog.close()
-    }
-  }, [open])
-
-  function handleCancelEvent(event) {
-    event.preventDefault()
-    if (!busy) onCancel()
-  }
+  const { dialogRef, titleId, handleCancelEvent } = useDialog(open, busy, onCancel)
 
   return (
-    <dialog ref={dialogRef} className="dialog dialog-wide" onCancel={handleCancelEvent}>
-      <h2>Share your details with the placement office?</h2>
+    <dialog ref={dialogRef} aria-labelledby={titleId} className="dialog dialog-wide" onCancel={handleCancelEvent}>
+      <h2 id={titleId}>Share your details with the placement office?</h2>
       {drive && profile && (
         <>
           <p>
@@ -59,7 +45,7 @@ function ShareConfirmDialog({ open, drive, profile, email, busy = false, error =
         <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
-        <button type="button" className="btn btn-primary" onClick={onConfirm} disabled={busy}>
+        <button type="button" className="btn btn-primary" onClick={() => onConfirm(drive.isAboveCap)} disabled={busy || !drive || !profile}>
           {busy ? 'Applying…' : 'Share and apply'}
         </button>
       </div>

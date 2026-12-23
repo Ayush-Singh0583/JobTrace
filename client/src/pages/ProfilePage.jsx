@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { getProfile, saveProfile } from '../api/profile'
+import { ChangePasswordCard, ChangeEmailCard, DeleteAccountCard } from '../components/AccountCards'
 import ErrorMessage from '../components/ErrorMessage'
+import FormField from '../components/FormField'
+import { BRANCHES, BRANCH_NAMES } from '../constants'
 import Loading from '../components/Loading'
+import ResetCodesCard from '../components/ResetCodesCard'
+import { useAuth } from '../context/AuthContext'
 import { toFormValues, toPayload, validateProfile } from '../utils/profileValidation'
 
 // The student's profile: the details the placement office receives when you apply to a campus drive.
 function ProfilePage() {
+  const { user, changePassword, markCodesOn } = useAuth()
   const [values, setValues] = useState(null) // form text, null until the profile is loaded
-  const [email, setEmail] = useState('')
   const [errors, setErrors] = useState({})
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -22,8 +27,11 @@ function ProfilePage() {
     getProfile()
       .then((data) => {
         if (ignore) return
-        setValues(toFormValues(data.profile))
-        setEmail(data.email)
+        const profile = toFormValues(data.profile)
+        setValues(profile)
+        if (data.profile?.branch && !profile.branch) {
+          setErrors({ branch: 'Your saved branch is no longer listed. Choose your branch again.' })
+        }
         setLoadError('')
       })
       .catch((err) => {
@@ -76,22 +84,14 @@ function ProfilePage() {
     }
   }
 
-  function field(name, label, hint, props = {}) {
-    return (
-      <div className="field">
-        <label htmlFor={`profile-${name}`}>{label}</label>
-        <input
-          id={`profile-${name}`}
-          name={name}
-          type="text"
-          value={values[name]}
-          onChange={handleChange}
-          aria-invalid={errors[name] ? 'true' : undefined}
-          {...props}
-        />
-        {errors[name] ? <p className="field-error">{errors[name]}</p> : hint && <p className="field-hint">{hint}</p>}
-      </div>
-    )
+  function fieldProps(name) {
+    return {
+      id: `profile-${name}`,
+      name,
+      value: values[name],
+      onChange: handleChange,
+      error: errors[name],
+    }
   }
 
   let content
@@ -109,18 +109,19 @@ function ProfilePage() {
           </p>
         )}
         <div className="form-grid">
-          {field('fullName', 'Full name')}
-          {field('usn', 'USN', 'Your university seat number, like 1RV23IS001.', { autoCapitalize: 'characters' })}
-          {field('branch', 'Branch', 'The short name your college uses, like ISE or CSE.')}
-          {field('phone', 'Phone', '10-digit Indian mobile number.', { inputMode: 'numeric' })}
-          <div className="field">
-            <label htmlFor="profile-email">Email</label>
-            <input id="profile-email" type="text" value={email} readOnly />
-            <p className="field-hint">From your account. It cannot be changed here.</p>
-          </div>
-          {field('cgpa', 'CGPA', '0 to 10, up to 2 decimals.', { inputMode: 'decimal' })}
-          {field('tenthPercent', '10th %', '0 to 100, up to 2 decimals.', { inputMode: 'decimal' })}
-          {field('twelfthPercent', '12th %', '0 to 100, up to 2 decimals.', { inputMode: 'decimal' })}
+          <FormField label="Full name" {...fieldProps('fullName')} autoComplete="name" />
+          <FormField label="USN" {...fieldProps('usn')} autoCapitalize="characters" hint="Your university seat number, like 1RV23IS001." />
+          <FormField as="select" label="Branch" {...fieldProps('branch')}>
+            <option value="">Choose your branch</option>
+            {BRANCHES.map((code) => (
+              <option key={code} value={code}>{code} – {BRANCH_NAMES[code]}</option>
+            ))}
+          </FormField>
+          <FormField label="Phone" {...fieldProps('phone')} autoComplete="tel-national" inputMode="numeric" hint="10-digit Indian mobile number." />
+          <FormField label="Email" id="profile-email" type="email" autoComplete="email" value={user.email} readOnly hint="Use Change email below to update this address." />
+          <FormField label="CGPA" {...fieldProps('cgpa')} inputMode="decimal" hint="0 to 10, up to 2 decimals." />
+          <FormField label="10th %" {...fieldProps('tenthPercent')} inputMode="decimal" hint="0 to 100, up to 2 decimals." />
+          <FormField label="12th %" {...fieldProps('twelfthPercent')} inputMode="decimal" hint="0 to 100, up to 2 decimals." />
         </div>
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -141,6 +142,12 @@ function ProfilePage() {
         and you are shown exactly what is shared before it is sent.
       </p>
       {content}
+      <div className="account-cards">
+        <ChangePasswordCard onSave={changePassword} />
+        <ChangeEmailCard />
+        <ResetCodesCard base="/auth" enabled={user.otpEnabled} backupCodesLeft={user.backupCodesLeft} onTurnedOn={markCodesOn} />
+        <DeleteAccountCard />
+      </div>
     </section>
   )
 }

@@ -29,8 +29,10 @@ export function updateDrive(id, data) {
 }
 
 // Changes only the stage, e.g. updateStage(id, 'applied').
-export function updateStage(id, stage) {
-  return request(`/drives/${id}/stage`, { method: 'PATCH', body: { stage } });
+export function updateStage(id, stage, confirmAboveCap = false) {
+  const body = { stage };
+  if (confirmAboveCap) body.confirmAboveCap = true;
+  return request(`/drives/${id}/stage`, { method: 'PATCH', body });
 }
 
 // What to practise before this drive's test: { weakestTopics: [{ topic, score }], daysToTest }.

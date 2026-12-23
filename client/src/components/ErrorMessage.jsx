@@ -5,13 +5,14 @@ import { Link } from 'react-router-dom'
 //   onRetry  shows a "Try again" button, for errors that may go away (server was down)
 //   backTo   shows a "Back to drives" link to that path, for errors that will not go away
 //            (the drive does not exist, so trying again is pointless)
-function ErrorMessage({ message, onRetry, backTo }) {
+//   backLabel replaces the default text when the page belongs to another list
+function ErrorMessage({ message, onRetry, backTo, backLabel = 'Back to drives' }) {
   return (
     <div className="error-box" role="alert">
       <p>{message}</p>
       {backTo && (
         <Link to={backTo} className="btn btn-secondary">
-          Back to drives
+          {backLabel}
         </Link>
       )}
       {!backTo && onRetry && (

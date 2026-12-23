@@ -17,8 +17,8 @@ export class ApiError extends Error {
 
 // One function that every API call goes through.
 // It either returns the data, or throws an ApiError with a message a person can read.
-export async function request(path, { method = 'GET', body } = {}) {
-  const options = { method, headers: {} };
+export async function request(path, { method = 'GET', body, headers = {} } = {}) {
+  const options = { method, headers: { ...headers } };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -57,6 +57,10 @@ export async function request(path, { method = 'GET', body } = {}) {
   // /admin/login for an admin call, /login for the rest.
   // Not for the login and register calls themselves: there a 401 just means "wrong password".
   const isLoginCall = ['/auth/login', '/auth/register', '/admin/auth/login'].some((p) => path.startsWith(p));
+  // "Who am I?" is asked when the app starts, on every page. There a 401 only clears the old token: the
+  // page may be a public one, like "Reset your password". (Private pages go to the login page by
+  // themselves, see RequireAuth.)
+  const isWhoAmI = path === '/auth/me' || path === '/admin/auth/me';
   if (response.status === 401 && !isLoginCall) {
     const loginPage = isAdminCall ? '/admin/login' : '/login';
     if (isAdminCall) {
@@ -64,7 +68,7 @@ export async function request(path, { method = 'GET', body } = {}) {
     } else {
       clearToken();
     }
-    if (window.location.pathname !== loginPage) {
+    if (!isWhoAmI && window.location.pathname !== loginPage) {
       window.location.assign(loginPage);
     }
   }

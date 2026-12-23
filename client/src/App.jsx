@@ -13,6 +13,7 @@ import ThemeToggle from './components/ThemeToggle'
 import RequireAuth from './components/RequireAuth'
 import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import AdminApp from './pages/admin/AdminApp'
 
@@ -74,7 +75,7 @@ function AppLayout() {
           </nav>
 
           <div className="header-user">
-            <span className="user-name" title={user.email}>
+            <span className="user-name" title={user.username ? `${user.username} (${user.email})` : user.email}>
               {user.name}
             </span>
             <button
@@ -161,6 +162,10 @@ function UserApp() {
       <Routes>
         <Route path="/login" element={<AuthShell><LoginPage /></AuthShell>} />
         <Route path="/register" element={<AuthShell><RegisterPage /></AuthShell>} />
+        <Route
+          path="/reset-password"
+          element={<AuthShell><ResetPasswordPage base="/auth" loginPath="/login" /></AuthShell>}
+        />
         {/* Every other URL is private: RequireAuth sends you to /login if you are not logged in. */}
         <Route
           path="/*"

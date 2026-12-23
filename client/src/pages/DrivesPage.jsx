@@ -116,16 +116,17 @@ function DrivesPage() {
   // ----- Mark as applied -----
 
   // Saves the new stage, then updates the list on screen.
-  async function applyDrive(drive) {
+  async function applyDrive(drive, confirmAboveCap = false) {
     setUpdatingId(drive._id)
     setActionError('')
     try {
-      const updated = await updateStage(drive._id, 'applied')
+      const updated = await updateStage(drive._id, 'applied', confirmAboveCap)
       const replaced = drives.map((d) => (d._id === updated._id ? updated : d))
       // If a stage filter is on, the drive may no longer belong in this list.
       setDrives(stage ? replaced.filter((d) => d.stage === stage) : replaced)
     } catch (err) {
-      setActionError(err.message)
+      if (err.details?.confirmAboveCap && !confirmAboveCap) setDriveToApply(drive)
+      else setActionError(err.message)
     } finally {
       setUpdatingId(null)
     }
@@ -144,7 +145,7 @@ function DrivesPage() {
   function handleConfirmApply() {
     const drive = driveToApply
     setDriveToApply(null)
-    applyDrive(drive)
+    applyDrive(drive, true)
   }
 
   // Decide what to show under the heading. Order matters: loading, then error, then empty, then list.
@@ -229,6 +230,7 @@ function DrivesPage() {
       {content}
 
       <ConfirmDialog
+        danger
         open={driveToDelete !== null}
         title={driveToDelete?.source === 'campus' ? 'Stop tracking this drive?' : 'Delete this drive?'}
         message={

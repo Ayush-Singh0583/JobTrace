@@ -26,14 +26,15 @@ function DriveDetailPage() {
   const [actionError, setActionError] = useState('')
 
   // Saves the new stage and shows the updated drive.
-  async function changeStage(newStage) {
+  async function changeStage(newStage, confirmAboveCap = false) {
     setUpdating(true)
     setActionError('')
     try {
-      const updated = await updateStage(id, newStage)
+      const updated = await updateStage(id, newStage, confirmAboveCap)
       setDrive(updated)
     } catch (err) {
-      setActionError(err.message)
+      if (err.details?.confirmAboveCap && !confirmAboveCap) setConfirmingApply(true)
+      else setActionError(err.message)
     } finally {
       setUpdating(false)
     }
@@ -53,7 +54,7 @@ function DriveDetailPage() {
 
   function handleConfirmApply() {
     setConfirmingApply(false)
-    changeStage('applied')
+    changeStage('applied', true)
   }
 
   if (loading) {
@@ -117,6 +118,11 @@ function DriveDetailPage() {
                 </option>
               ))}
             </select>
+            {isCampus && (
+              <p className="stage-note">
+                Changing the stage only updates your own list. Apply through <Link to="/campus">Campus drives</Link>.
+              </p>
+            )}
           </dd>
         </div>
         <div>
@@ -178,7 +184,7 @@ function DriveDetailPage() {
       </div>
 
       {/* Test prep only makes sense for drives that have a coding test. */}
-      {drive.hasCodingTest && <PrepPanel driveId={drive._id} />}
+      {drive.hasCodingTest && <PrepPanel driveId={drive._id} isCampus={isCampus} />}
 
       <Link to="/drives" className="back-link">
         ← Back to drives

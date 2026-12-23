@@ -47,13 +47,32 @@ export function AuthProvider({ children }) {
     setUser(data.user)
   }
 
+  async function changePassword(values) {
+    const token = getToken()
+    const data = await authApi.changePassword('/auth', values)
+    // The old token stopped working. Don't log someone back in if they logged out while waiting.
+    if (getToken() === token) saveToken(data.token)
+  }
+
+  async function changeEmail(values) {
+    const { user } = await authApi.changeEmail(values)
+    setUser((current) => current && { ...current, email: user.email })
+  }
+
   function logout() {
     clearToken()
     setUser(null)
   }
 
+  // The profile page calls this when reset codes were just turned on, so it still says "On" when you come back.
+  function markCodesOn(backupCodesLeft) {
+    setUser((current) => current && { ...current, otpEnabled: true, backupCodesLeft })
+  }
+
   return (
-    <AuthContext.Provider value={{ user, checking, login, register, logout }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ user, checking, login, register, logout, changePassword, changeEmail, markCodesOn }}>
+      {children}
+    </AuthContext.Provider>
   )
 }
 

@@ -1,3 +1,5 @@
+import { BRANCHES } from '../constants.js'
+
 // The rules for the student profile. The same rules as the server (models/Profile.js), so the form
 // can show a message before anything is sent. The server checks everything again.
 
@@ -19,7 +21,7 @@ export function toFormValues(profile) {
   return {
     fullName: profile.fullName ?? '',
     usn: profile.usn ?? '',
-    branch: profile.branch ?? '',
+    branch: BRANCHES.includes(profile.branch) ? profile.branch : '',
     phone: profile.phone ?? '',
     cgpa: profile.cgpa != null ? String(profile.cgpa) : '',
     tenthPercent: profile.tenthPercent != null ? String(profile.tenthPercent) : '',
@@ -50,10 +52,7 @@ export function validateProfile(values) {
   if (!usn) errors.usn = 'USN is required'
   else if (!/^[A-Za-z0-9]{6,20}$/.test(usn)) errors.usn = 'USN must be 6 to 20 letters and digits, like 1RV23IS001'
 
-  const branch = values.branch.trim()
-  if (!branch) errors.branch = 'Branch is required'
-  else if (branch.length < 2) errors.branch = 'Branch must be at least 2 characters'
-  else if (branch.length > 40) errors.branch = 'Branch must be at most 40 characters'
+  if (!BRANCHES.includes(values.branch)) errors.branch = 'Choose your branch from the list'
 
   const phone = values.phone.trim()
   if (!phone) errors.phone = 'Phone is required'

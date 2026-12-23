@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
+import favicon from '/favicon.svg?raw'
 
 const STORAGE_KEY = 'theme'
 const RIPPLE_MS = 500
@@ -14,7 +15,7 @@ function applyTheme(theme) {
   }
 }
 
-// The inline script in index.html already chose the first theme, so we just read it back.
+// The theme script in index.html already chose the first theme, so we just read it back.
 function readTheme() {
   return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
 }
@@ -24,6 +25,13 @@ function readTheme() {
 // otherwise it switches instantly.
 function useTheme() {
   const [theme, setTheme] = useState(readTheme)
+
+  // A standalone SVG cannot read the page's theme variables.
+  useEffect(() => {
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+    const icon = favicon.replace('currentColor', accent)
+    document.querySelector('link[rel="icon"]').href = `data:image/svg+xml,${encodeURIComponent(icon)}`
+  }, [theme])
 
   function toggleTheme(origin) {
     const next = theme === 'dark' ? 'light' : 'dark'

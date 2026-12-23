@@ -9,7 +9,7 @@ import WeakestTopics from './WeakestTopics'
 // "Get ready for the coding test": days left and the topics to practise first.
 // The detail page only shows this for drives that have a coding test.
 // This is the one place where the drive section reaches into the practice section.
-function PrepPanel({ driveId }) {
+function PrepPanel({ driveId, isCampus }) {
   const [prep, setPrep] = useState(null) // { weakestTopics, daysToTest }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -51,7 +51,9 @@ function PrepPanel({ driveId }) {
         {/* daysToTest is null when the drive has no test date (the "empty" case). */}
         <p className="prep-countdown">
           {prep.daysToTest === null
-            ? 'No test date yet. Edit this drive to add one and see a countdown.'
+            ? isCampus
+              ? 'The placement office has not announced a test date yet.'
+              : 'No test date yet. Edit this drive to add one and see a countdown.'
             : formatTestCountdown(prep.daysToTest)}
         </p>
         <h3>Your {prep.weakestTopics.length} weakest topics</h3>

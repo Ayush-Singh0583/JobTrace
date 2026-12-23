@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
+import * as authApi from '../api/auth'
 import * as adminApi from '../api/admin'
 import { clearAdminToken, getAdminToken, saveAdminToken } from '../utils/token'
 
@@ -36,12 +37,27 @@ export function AdminAuthProvider({ children }) {
     setAdmin(data.admin)
   }
 
+  async function changePassword(values) {
+    const token = getAdminToken()
+    const data = await authApi.changePassword('/admin/auth', values)
+    if (getAdminToken() === token) saveAdminToken(data.token)
+  }
+
   function logout() {
     clearAdminToken()
     setAdmin(null)
   }
 
-  return <AdminAuthContext.Provider value={{ admin, checking, login, logout }}>{children}</AdminAuthContext.Provider>
+  // Same as in AuthContext: the Security page calls this when reset codes were just turned on.
+  function markCodesOn(backupCodesLeft) {
+    setAdmin((current) => current && { ...current, otpEnabled: true, backupCodesLeft })
+  }
+
+  return (
+    <AdminAuthContext.Provider value={{ admin, checking, login, logout, changePassword, markCodesOn }}>
+      {children}
+    </AdminAuthContext.Provider>
+  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

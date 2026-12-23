@@ -4,6 +4,13 @@ import { useAuth } from '../context/AuthContext'
 import { validateRegister } from '../utils/authValidation'
 
 const FIELDS = [
+  {
+    name: 'username',
+    label: 'Username',
+    type: 'text',
+    autoComplete: 'username',
+    hint: 'You log in with this. 3 to 30 letters, digits or underscores.',
+  },
   { name: 'name', label: 'Name', type: 'text', autoComplete: 'name' },
   { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
   {

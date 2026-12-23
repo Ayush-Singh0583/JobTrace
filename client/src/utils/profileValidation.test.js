@@ -74,3 +74,10 @@ test('the shared fields are the 8 the office receives, with the email from the a
   assert.deepEqual(rows.map(([label]) => label), ['Full name', 'USN', 'Branch', 'Phone', 'Email', 'CGPA', '10th %', '12th %'])
   assert.deepEqual(rows[4], ['Email', 'asha@example.com'])
 })
+
+test('an old free-text branch asks for a new choice', () => {
+  assert.equal(toFormValues({ ...good, branch: 'Info Sci' }).branch, '')
+  assert.ok(validateProfile({ ...good, branch: 'Info Sci' }).branch)
+  assert.ok(validateProfile({ ...good, branch: 'ise' }).branch)
+  assert.equal(validateProfile({ ...good, branch: 'AIML' }).branch, undefined)
+})

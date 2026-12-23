@@ -21,11 +21,15 @@ export function toDateInputValue(isoString) {
   return isoString ? isoString.slice(0, 10) : '';
 }
 
+// Read the calendar in India even when the student's device uses another time zone.
+const indiaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 // How many calendar days from today until this deadline? 0 = today, 1 = tomorrow.
 // We compare plain dates (year, month, day) so the time of day never changes the answer.
-export function daysUntil(isoString) {
-  const now = new Date();
-  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+export function daysUntil(isoString, now = new Date()) {
+  const todayUtc = Date.parse(todayInputValue(now));
   const deadline = new Date(isoString);
   const deadlineUtc = Date.UTC(
     deadline.getUTCFullYear(),
@@ -75,13 +79,12 @@ export function formatTopic(topic) {
   return TOPIC_LABELS[topic] || capitalize(topic.replace(/-/g, ' ')) // "two-pointers" -> "Two pointers"
 }
 
-// Today as "2026-12-20" in the user's own calendar. (toISOString would give the UTC date,
+// Today as "2026-12-20" in India. (toISOString would give the UTC date,
 // which is still "yesterday" for a few hours after midnight in India.)
-export function todayInputValue() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
+export function todayInputValue(now = new Date()) {
+  const parts = indiaDate.formatToParts(now);
+  const { year, month, day } = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${year}-${month}-${day}`;
 }
 
 // The sentence for "days to the test": 5 -> "5 days to the test", 0 -> "The test is today".

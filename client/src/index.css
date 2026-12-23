@@ -1,5 +1,5 @@
 /* ---------- Theme colours ----------
-   Light is the default (:root). The inline script in index.html sets data-theme on <html>
+   Light is the default (:root). The theme script in index.html sets data-theme on <html>
    before the page paints, and [data-theme="dark"] overrides the values below.
    Every text colour is checked against its background for at least 4.5:1 (WCAG AA). */
 :root {
@@ -40,6 +40,9 @@
 
   --shadow-sm: 0 1px 2px rgba(62, 44, 35, 0.08);
   --shadow-md: 0 4px 14px rgba(62, 44, 35, 0.1);
+  --backdrop: rgba(0, 0, 0, 0.5);
+  --qr-paper: #ffffff;
+  --qr-ink: #000000;
   --radius: 12px;
   --radius-sm: 8px;
 }
@@ -109,6 +112,10 @@ p {
   margin: 0;
 }
 
+a {
+  color: var(--accent);
+}
+
 .container {
   max-width: 900px;
   margin: 0 auto;
@@ -129,6 +136,7 @@ main.container {
 
 .header-inner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 1rem;
   min-height: 60px;
@@ -182,7 +190,8 @@ main.container {
 
 .subnav {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
 }
 
 .subnav a {
@@ -241,6 +250,7 @@ main.container {
 /* ---------- Buttons ---------- */
 .btn {
   display: inline-block;
+  max-width: 100%;
   min-height: 40px;
   padding: 0.5rem 1rem;
   font: inherit;
@@ -284,6 +294,14 @@ main.container {
   background: var(--surface);
   color: var(--danger);
   border-color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--on-danger);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger-bg);
 }
 
 :focus-visible {
@@ -459,6 +477,7 @@ textarea[aria-invalid='true'] {
 }
 
 .field {
+  min-width: 0; /* a long option must not make the grid wider */
   margin-bottom: 1rem;
 }
 
@@ -489,6 +508,7 @@ textarea[aria-invalid='true'] {
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -504,7 +524,7 @@ textarea[aria-invalid='true'] {
 }
 
 .dialog::backdrop {
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
 }
 
 .dialog p {
@@ -514,6 +534,7 @@ textarea[aria-invalid='true'] {
 
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.5rem;
 }
@@ -687,6 +708,16 @@ textarea[aria-invalid='true'] {
   justify-self: auto;
 }
 
+.stage-note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.stage-note a {
+  color: var(--accent);
+}
+
 .back-link {
   color: var(--accent);
 }
@@ -842,7 +873,10 @@ textarea[aria-invalid='true'] {
 
 /* Stats table: one row per topic. It scrolls sideways on a very narrow screen instead of breaking. */
 .table-wrap {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-wrap: normal; /* keep words whole inside a scrolling table */
   /* So the visually hidden text inside (it is positioned absolutely) stays inside this box
      and cannot make the whole page scroll sideways. */
   position: relative;
@@ -1233,44 +1267,101 @@ textarea[aria-invalid='true'] {
 }
 
 /* ---------- Header on small screens ----------
-   The title, the section switch and the theme button need to fit on one line, so on a phone
-   they get a little less padding and gap. */
-@media (max-width: 479px) {
+   Leave room for Log out and the theme button next to the title. */
+@media (max-width: 639px) {
   .header-inner {
     gap: 0.5rem;
-  }
-
-  .brand {
-    font-size: 1.25rem;
-  }
-
-  .section-tab {
-    padding: 0.375rem 0.75rem;
-    font-size: 0.9rem;
-  }
-}
-
-/* Very small phones (320px wide): the switch gets its own row under the title and the button. */
-@media (max-width: 359px) {
-  .header-inner {
-    flex-wrap: wrap;
-    padding-top: 0.5rem;
+    padding-block: 0.5rem;
   }
 
   .brand {
     margin-right: auto; /* keeps the theme button on the right of the first row */
+    font-size: 1.25rem;
   }
 
+  .subnav {
+    gap: 0 0.5rem;
+    font-size: 0.9rem;
+  }
+
+  .subnav a {
+    flex: 1 0 auto;
+    text-align: center;
+    min-height: 44px;
+  }
+
+  /* The switch gets its own row under the title and the buttons. */
   .section-switch {
     order: 1; /* after the title and the button */
     flex: 1 1 100%;
     margin-right: 0;
-    margin-bottom: 0.5rem;
   }
 
   .section-tab {
     flex: 1;
+    padding: 0.75rem;
+    font-size: 0.9rem;
     text-align: center;
+  }
+
+  .theme-toggle {
+    width: 44px;
+    height: 44px;
+  }
+
+  .btn,
+  .checkbox-label,
+  .admin-sidebar a,
+  .cal-day-button,
+  input:not([type='file']),
+  input::file-selector-button,
+  select {
+    min-height: 44px;
+  }
+
+  .header-inner .btn {
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+  }
+
+  .container,
+  .dialog {
+    overflow-wrap: anywhere;
+  }
+
+  .filter,
+  input,
+  select,
+  .page-header > *,
+  .form-actions,
+  .row-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .filter {
+    flex-wrap: wrap;
+  }
+
+  .drive-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .drive-actions,
+  .apply-status {
+    grid-column: 1 / -1;
+  }
+
+  .detail-list > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}
+
+@media (max-width: 439px) {
+  /* Keep Calendar and Profile together on the second line. */
+  .subnav a:nth-child(n + 4) {
+    flex-basis: 40%;
   }
 }
 
@@ -1282,6 +1373,12 @@ textarea[aria-invalid='true'] {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 0.75rem;
+}
+
+/* What follows the tiles (a note or a card) must not touch them. */
+.practice-tiles + .card,
+.practice-tiles + .card-note {
+  margin-top: 0.75rem;
 }
 
 .practice-tile {
@@ -1380,12 +1477,15 @@ textarea[aria-invalid='true'] {
 }
 
 /* Smaller buttons and no wrapping, so Edit and Delete always sit side by side. */
-.problem-table .row-actions {
+.table-wrap .row-actions {
+  min-width: max-content;
   flex-wrap: nowrap;
   gap: 0.35rem;
 }
 
-.problem-table .row-actions .btn {
+.table-wrap .row-actions .btn {
+  flex: none;
+  white-space: nowrap;
   padding: 0.3rem 0.6rem;
   font-size: 0.85rem;
 }
@@ -1515,6 +1615,11 @@ textarea[aria-invalid='true'] {
   margin-bottom: 1rem;
 }
 
+/* The main button first, the other option ("Log in with email instead") under it. */
+.auth-card .form-actions {
+  flex-direction: column;
+}
+
 .auth-card .form-actions .btn {
   width: 100%;
 }
@@ -1551,6 +1656,14 @@ textarea[aria-invalid='true'] {
   margin-left: 0.5rem;
   font-size: 0.8rem;
   vertical-align: middle;
+}
+
+.set-item-form {
+  margin-bottom: 1rem;
+}
+
+.set-item-form h3 {
+  margin-top: 0;
 }
 
 /* A short status line, like "Published to 12 users". */
@@ -1598,13 +1711,29 @@ textarea[aria-invalid='true'] {
   color: var(--muted);
 }
 
-.page-header .form-actions {
+/* Move the actions below the title before squeezing the badge or buttons. */
+.page-header:has(> .form-actions) {
   flex-wrap: wrap;
+}
+
+.page-header > .form-actions {
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+}
+
+.page-header > .form-actions .btn {
+  white-space: nowrap;
 }
 
 @media (max-width: 639px) {
   .page-header {
     flex-wrap: wrap;
+  }
+
+  .page-header > .form-actions .btn {
+    padding-inline: 0.375rem;
+    font-size: 0.875rem;
   }
 }
 
@@ -1717,6 +1846,7 @@ textarea[aria-invalid='true'] {
 
 .admin-main {
   min-width: 0; /* lets wide tables scroll inside the column instead of stretching the page */
+  padding: 1.5rem 0 3rem; /* the same space above and below as on the student pages */
 }
 
 @media (min-width: 800px) {
@@ -1807,4 +1937,261 @@ textarea[aria-invalid='true'] {
   margin: 0.25rem 0 0;
   padding-left: 1.25rem;
   color: var(--muted);
+}
+
+/* The account cards under the profile form need some air above them. */
+.form + .account-cards {
+  margin-top: 2rem;
+}
+
+/* A link inside a form's text, like "open it in the app". */
+.field p a {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* The QR code to scan with an authenticator app: 49 squares of 5 pixels, so every edge is sharp. */
+.qr-code {
+  display: block;
+  width: 245px;
+  max-width: 100%;
+  margin-top: 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+/* The same key for typing by hand. */
+.setup-key {
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.625rem 0.875rem;
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Account settings ---------- */
+.account-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.account-card h2 {
+  margin-bottom: 0.25rem;
+}
+
+.account-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.account-card .card-note,
+.codes-left {
+  margin-bottom: 1rem;
+}
+
+.codes-left {
+  color: var(--badge-offer-fg);
+  font-weight: 600;
+}
+
+.account-card form,
+.backup-codes {
+  max-width: 44rem;
+}
+
+.account-card input {
+  max-width: 21.5rem;
+}
+
+/* Reserve the line under each input for feedback, including fields without hints. */
+.account-card .field:has(input) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(1.5rem, auto);
+  margin-bottom: 0.5rem;
+  align-content: start;
+}
+
+.account-card input:not(:disabled):not([aria-invalid]):hover,
+.field select:not(:disabled):not([aria-invalid='true']):hover {
+  border-color: var(--accent);
+}
+
+.account-card input:disabled,
+.branches:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.branches:disabled label,
+.branches:disabled input {
+  cursor: not-allowed;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.account-feedback {
+  flex: 1 1 14rem;
+  min-height: 1.5rem;
+  color: var(--badge-offer-fg);
+  font-size: 0.9rem;
+}
+
+.account-feedback[role='alert'] {
+  color: var(--danger);
+}
+
+.account-card .form-actions + .account-feedback {
+  margin-top: 0.5rem;
+}
+
+.backup-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-codes li {
+  padding: 0.75rem;
+  text-align: center;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+}
+
+.backup-codes code {
+  font: 600 1.25rem/1.4 ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  user-select: all;
+}
+
+.copy-codes {
+  min-width: 7rem;
+}
+
+/* ---------- Branch eligibility ---------- */
+.branches {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1.5rem;
+  min-inline-size: 0;
+}
+
+.branches legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.branch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.branch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.branch-grid label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.branch-grid strong {
+  display: block;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.branch-grid label:has(:checked) {
+  background: var(--bg);
+  border-color: var(--accent);
+}
+
+.branches:enabled label:hover,
+.branch-grid label:focus-within {
+  border-color: var(--accent);
+}
+
+.checkbox-label,
+.branch-grid label {
+  accent-color: var(--accent);
+}
+
+.checkbox-label input,
+.branch-grid input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* ---------- Publishing a problem set ---------- */
+.publish-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.publish-progress .progress {
+  flex: 1 1 10rem;
+  margin-right: 0;
+  height: 0.5rem;
+}
+
+@media (max-width: 639px) {
+  .account-card input {
+    max-width: none;
+  }
+
+  .account-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .account-feedback {
+    flex: none;
+  }
+
+  .account-card .form-actions .btn {
+    flex: 1 1 100%;
+  }
+
+  .branch-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 479px) {
+  .backup-codes {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -7,6 +7,7 @@ const SIDEBAR_LINKS = [
   { to: '/admin', label: 'Overview', end: true },
   { to: '/admin/drives', label: 'Campus drives' },
   { to: '/admin/sets', label: 'Problem sets' },
+  { to: '/admin/security', label: 'Security' },
 ]
 
 // The frame around every admin page: the "JobTrace Admin" header, a sidebar and the page area.
@@ -24,7 +25,7 @@ function AdminLayout() {
             JobTrace Admin
           </Link>
           <div className="header-user">
-            <span className="user-name" title={admin.email}>
+            <span className="user-name" title={admin.username ? `${admin.username} (${admin.email})` : admin.email}>
               {admin.name}
             </span>
             <button

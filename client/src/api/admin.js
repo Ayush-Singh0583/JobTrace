@@ -1,9 +1,10 @@
 import { request, requestFile } from './client'
+import { requestAsHuman } from './auth'
 
 // API calls for the admin panel. They all start with /admin, so client.js sends the ADMIN token.
 
-export function adminLogin({ email, password }) {
-  return request('/admin/auth/login', { method: 'POST', body: { email, password } })
+export function adminLogin({ username, email, password }) {
+  return requestAsHuman('/admin/auth/login', { username, email, password })
 }
 
 // { admin }
@@ -50,7 +51,7 @@ export function deleteSetItem(id, itemId) {
   return request(`/admin/sets/${id}/items/${itemId}`, { method: 'DELETE' })
 }
 
-// Answers { users, added, skipped, set }.
+// Answers { set } straight away. The set carries the progress in publishJob.
 export function publishSet(id) {
   return request(`/admin/sets/${id}/publish`, { method: 'POST' })
 }

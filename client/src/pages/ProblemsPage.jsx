@@ -34,7 +34,7 @@ function ProblemsPage() {
     window.scrollTo(0, 0) // the form is at the top of the page
   }
 
-  // The list tells us a problem was deleted (it already removed the row itself).
+  // The list tells us a problem was deleted and reloads the current page.
   // If it was the one being edited, stop editing it.
   function handleDeleted(id) {
     if (editing && editing._id === id) {

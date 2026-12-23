@@ -1,25 +1,49 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import FormField from './FormField'
 import ErrorMessage from './ErrorMessage'
 
-// The form shared by the Login and Register pages.
+// The form behind the login, register and password reset pages.
 //   fields     [{ name, label, type, autoComplete, hint }]
 //   validate   (values) => { field: message }, run before anything is sent
 //   onSubmit   async (values) => ... ; if it throws an ApiError, its message and field details are shown
 //   submitText the button text, e.g. "Log in"
+//   intro      optional. A sentence under the title
+//   switchButton optional. { text, onClick }: a second button, "Log in with email instead" (see AccountForm)
+//   forgotLink optional. Where "Forgot your password?" goes
 //   footer     optional. { text, linkText, to }, e.g. "No account yet?" + "Create one" (the admin login has none)
-function AuthForm({ title, fields, validate, onSubmit, submitText, busyText, footer }) {
-  const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, ''])))
+function AuthForm({
+  title,
+  fields,
+  validate,
+  onSubmit,
+  submitText,
+  busyText,
+  intro,
+  switchButton,
+  forgotLink,
+  footer,
+}) {
+  const [typed, setTyped] = useState({}) // everything typed so far, by field name
   const [errors, setErrors] = useState({})
   const [submitError, setSubmitError] = useState('')
   const [busy, setBusy] = useState(false)
   // A ref changes instantly (state does not), so two fast clicks cannot send two requests.
   const submittingRef = useRef(false)
 
+  // Only the fields on screen are checked and sent: the login can swap "username" for "email".
+  const values = Object.fromEntries(fields.map((field) => [field.name, typed[field.name] ?? '']))
+
   function handleChange(event) {
     const { name, value } = event.target
-    setValues({ ...values, [name]: value })
+    setTyped({ ...typed, [name]: value })
     if (errors[name]) setErrors({ ...errors, [name]: '' }) // typing clears that field's error
+  }
+
+  function handleSwitch() {
+    setErrors({})
+    setSubmitError('')
+    switchButton.onClick()
   }
 
   async function handleSubmit(event) {
@@ -40,7 +64,7 @@ function AuthForm({ title, fields, validate, onSubmit, submitText, busyText, foo
       await onSubmit(values) // on success the page moves on, so there is nothing more to do here
     } catch (err) {
       if (err.details && typeof err.details === 'object') {
-        setErrors(err.details) // for example { email: "An account with this email already exists" }
+        setErrors(err.details) // for example { username: "This username is already taken" }
         setSubmitError('')
       } else {
         setSubmitError(err.message)
@@ -53,37 +77,36 @@ function AuthForm({ title, fields, validate, onSubmit, submitText, busyText, foo
   return (
     <div className="auth-card">
       <h1>{title}</h1>
+      {intro && <p className="card-note">{intro}</p>}
       <form className="form" onSubmit={handleSubmit} noValidate>
         {submitError && <ErrorMessage message={submitError} />}
 
         {fields.map((field) => (
-          <div className="field" key={field.name}>
-            <label htmlFor={field.name}>{field.label}</label>
-            <input
-              id={field.name}
-              name={field.name}
-              type={field.type}
-              autoComplete={field.autoComplete}
-              value={values[field.name]}
-              onChange={handleChange}
-              aria-invalid={errors[field.name] ? 'true' : undefined}
-              aria-describedby={errors[field.name] ? `${field.name}-error` : undefined}
-            />
-            {field.hint && !errors[field.name] && <p className="field-hint">{field.hint}</p>}
-            {errors[field.name] && (
-              <p className="field-error" id={`${field.name}-error`}>
-                {errors[field.name]}
-              </p>
-            )}
-          </div>
+          <FormField
+            key={field.name}
+            {...field}
+            value={values[field.name]}
+            onChange={handleChange}
+            error={errors[field.name]}
+          />
         ))}
 
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? busyText : submitText}
           </button>
+          {switchButton && (
+            <button type="button" className="btn btn-secondary" onClick={handleSwitch} disabled={busy}>
+              {switchButton.text}
+            </button>
+          )}
         </div>
       </form>
+      {forgotLink && (
+        <p className="auth-switch">
+          <Link to={forgotLink}>Forgot your password?</Link>
+        </p>
+      )}
       {footer && (
         <p className="auth-switch">
           {footer.text} <Link to={footer.to}>{footer.linkText}</Link>

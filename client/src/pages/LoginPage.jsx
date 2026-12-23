@@ -1,12 +1,9 @@
 import { Navigate } from 'react-router-dom'
-import AuthForm from '../components/AuthForm'
+import AccountForm from '../components/AccountForm'
 import { useAuth } from '../context/AuthContext'
 import { validateLogin } from '../utils/authValidation'
 
-const FIELDS = [
-  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
-  { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' },
-]
+const FIELDS = [{ name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password' }]
 
 function LoginPage() {
   const { user, login } = useAuth()
@@ -15,13 +12,15 @@ function LoginPage() {
   if (user) return <Navigate to="/" replace />
 
   return (
-    <AuthForm
+    <AccountForm
       title="Log in"
       fields={FIELDS}
+      switchText="Log in with"
       validate={validateLogin}
       onSubmit={login}
       submitText="Log in"
       busyText="Logging in…"
+      forgotLink="/reset-password"
       footer={{ text: 'No account yet?', linkText: 'Create one', to: '/register' }}
     />
   )

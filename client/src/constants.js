@@ -10,6 +10,26 @@ export const PLACEMENT_CAP_LPA = 8;
 // Where a drive came from. "campus" = tracked from the placement office, "offcampus" = typed in by the student.
 export const DRIVE_SOURCES = ['campus', 'offcampus'];
 
+// The profile and campus drive forms use the same codes, in the placement office's order.
+export const BRANCH_NAMES = {
+  CSE: 'Computer Science',
+  ISE: 'Information Science',
+  AIML: 'AI and Machine Learning',
+  DS: 'Data Science',
+  ECE: 'Electronics and Communication',
+  EEE: 'Electrical and Electronics',
+  ETE: 'Electronics and Telecommunication',
+  EIE: 'Electronics and Instrumentation',
+  ME: 'Mechanical',
+  CIVIL: 'Civil',
+  CHEM: 'Chemical',
+  BT: 'Biotechnology',
+  AERO: 'Aeronautical',
+  IEM: 'Industrial Engineering and Management',
+  MCA: 'Computer Applications',
+};
+export const BRANCHES = Object.keys(BRANCH_NAMES);
+
 // ----- DSA practice log -----
 // Same lists as server/src/config/constants.js (copied, because the client is a separate app).
 export const TOPICS = [

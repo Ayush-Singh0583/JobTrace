@@ -10,6 +10,8 @@ export function getProblems(filters = {}) {
   if (filters.level) params.set('level', filters.level);
   if (filters.status) params.set('status', filters.status);
   if (filters.set) params.set('set', filters.set); // only problems from this problem set
+  if (filters.page) params.set('page', filters.page);
+  if (filters.limit) params.set('limit', filters.limit);
   const query = params.toString(); // "topic=graphs&level=hard", already safe to put in a URL
   return request(`/problems${query ? `?${query}` : ''}`);
 }

@@ -97,13 +97,13 @@ function CampusDrivesPage() {
     }
   }
 
-  async function confirmApply() {
+  async function confirmApply(confirmAboveCap) {
     if (dialogRef.current) return
     dialogRef.current = true
     setDialogBusy(true)
     setDialogError('')
     try {
-      const result = await applyToCampusDrive(applyDrive._id)
+      const result = await applyToCampusDrive(applyDrive._id, confirmAboveCap)
       setDrives((list) =>
         list.map((d) =>
           d._id === applyDrive._id
@@ -114,6 +114,8 @@ function CampusDrivesPage() {
       setApplyDrive(null)
     } catch (err) {
       setDialogError(err.message)
+      // The office may have raised the CTC while the dialog was open. Show the warning before retrying.
+      if (err.details?.confirmAboveCap) setApplyDrive({ ...applyDrive, isAboveCap: true })
       if (err.status === 409 || err.status === 404) setReloadCount((n) => n + 1)
     } finally {
       dialogRef.current = false
@@ -272,6 +274,7 @@ function CampusDrivesPage() {
         onCancel={closeDialogs}
       />
       <ConfirmDialog
+        danger
         open={withdrawDrive !== null}
         title="Withdraw your application?"
         message={

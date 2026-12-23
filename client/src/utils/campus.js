@@ -2,11 +2,13 @@
 
 // Who may apply, in one line. An empty branch list means every branch, no minCgpa means any CGPA.
 export function eligibilityText(eligibility) {
-  const branches = eligibility?.branches ?? []
+  const saved = eligibility?.branches ?? []
+  const branches = Array.isArray(saved) ? saved : [saved]
   const minCgpa = eligibility?.minCgpa
   const hasMinCgpa = minCgpa !== undefined && minCgpa !== null
   const who = branches.length > 0 ? `Branches: ${branches.join(', ')}` : 'All branches'
-  const cgpa = hasMinCgpa ? `Minimum CGPA ${Number(minCgpa).toFixed(1)}` : 'Any CGPA'
+  const limit = Number.isInteger(minCgpa) ? minCgpa.toFixed(1) : minCgpa // 8 -> "8.0", but 7.75 stays 7.75
+  const cgpa = hasMinCgpa ? `Minimum CGPA ${limit}` : 'Any CGPA'
   return `${who} · ${cgpa}`
 }
 

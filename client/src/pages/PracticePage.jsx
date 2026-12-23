@@ -18,7 +18,6 @@ const RECENT_COUNT = 5 // how many problems the "Recent problems" list shows
 function PracticePage() {
   const [stats, setStats] = useState(null) // { totalSolved, byLevel, byTopic, weakestTopics }
   const [recent, setRecent] = useState([]) // the newest few problems
-  const [problemCount, setProblemCount] = useState(0) // every problem, whatever its status
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadCount, setReloadCount] = useState(0)
@@ -28,7 +27,7 @@ function PracticePage() {
   useEffect(() => {
     let ignore = false // stops an older, slower answer from overwriting a newer one
 
-    Promise.all([getProblemStats(), getProblems()])
+    Promise.all([getProblemStats(), getProblems({ page: 1, limit: RECENT_COUNT })])
       .then(([statsData, problems]) => {
         if (ignore) return
         // An API that was started before the "all" totals existed would crash this page.
@@ -40,8 +39,7 @@ function PracticePage() {
         setStats(statsData)
         // The server sends newest first. A problem still on the to-do list has no date, so it
         // is not "recent": leave those out.
-        setRecent(problems.filter((problem) => problem.status !== 'todo').slice(0, RECENT_COUNT))
-        setProblemCount(problems.length)
+        setRecent(problems.items.filter((problem) => problem.status !== 'todo'))
       })
       .catch((err) => {
         if (!ignore) setError(err.message)
@@ -66,7 +64,7 @@ function PracticePage() {
     content = <Loading message="Loading practice overview…" />
   } else if (error) {
     content = <ErrorMessage message={error} onRetry={retry} />
-  } else if (problemCount === 0) {
+  } else if (stats.all.total === 0) {
     content = (
       <EmptyState title="No problems logged yet" message="Log your first problem to see your progress here.">
         <Link to="/practice/problems" className="btn btn-primary">

@@ -46,7 +46,12 @@ function DriveRow({ drive, onDelete, onMarkApplied, isUpdating }) {
 
       <div className="row-actions">
         {/* Only drives still at "interested" can be marked as applied. */}
-        {drive.stage === 'interested' && (
+        {isCampus && drive.stage === 'interested' && drive.campusStatus === 'published' && (
+          <Link to="/campus" className="btn btn-secondary">
+            Apply on Campus drives
+          </Link>
+        )}
+        {!isCampus && drive.stage === 'interested' && (
           <button
             type="button"
             className="btn btn-secondary"

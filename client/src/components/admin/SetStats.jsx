@@ -21,7 +21,7 @@ function ItemList({ heading, rows }) {
   )
 }
 
-function SetStats({ stats }) {
+function SetStats({ stats, running }) {
   return (
     <section className="dashboard-section" aria-label="Set statistics">
       <h2>Statistics</h2>
@@ -36,7 +36,9 @@ function SetStats({ stats }) {
         </li>
       </ul>
       {stats.usersAssigned === 0 ? (
-        <p className="card-note">Nobody has this set yet. Publish it to give it to every user.</p>
+        <p className="card-note">
+          {running ? 'Counts will update when publishing finishes.' : 'Nobody has this set yet. Publish it to give it to every user.'}
+        </p>
       ) : (
         <div className="card stats-columns">
           <ItemList heading="Most solved" rows={stats.mostSolved} />
