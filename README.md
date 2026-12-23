@@ -608,69 +608,70 @@ Every name, number and company in the pictures is made up.
 
 ## AI development experience: Code0
 
-How I used Code0 while building JobTrace: five tasks, what it did, and how I checked the result.
+I used the Code0 extension in VS Code for five tasks: two reviews, the first server tests, the theme, and the fixes from the second review. Tasks 2 and 3 were planned work, so they also left a note in [`.code0/tasks`](.code0/tasks) and a Code-Zero line in four commits.
 
-<!-- REVIEW: this whole section is a draft. Edit it into your own words. The only records on disk are the two files in .code0/tasks and the four commits that carry a Code-Zero co-author line (tests and theme). Everything about the reviews is written from what you told me, so check each one. -->
+### Task 1: Review of the drive pages
 
-### Task 1
+**Task:** The drive list and the add/edit form were built. I asked Code0 to compare them with my plan, without changing any file, and to list bugs and missing loading, error and empty states.
 
-**Task:** A review of step 4 (the drive list and form) found five problems. I asked for them to be fixed as part of step 5: the 8 LPA confirm also in the drive form, a clear error when the server sends back something that is not JSON, a "Back to drives" link when a drive cannot be loaded, a field error for number input like "1e" instead of saving it as empty, and removing a drive that is already deleted.
+**How Code0 helped:** It read the pages and the API code, ran the linter, and tried the drive model in Node without a database. The loading, error and empty states were all there. It found six problems, the most serious first:
 
-**How Code0 helped:** The review gave the five findings.
+1. The form let a drive at 8 LPA or more go to "applied" without asking.
+2. An answer from the server that is not JSON gave a blank page.
+3. The edit page of a deleted drive offered only "Try again", which cannot help.
+4. The "already exists" message is at the top of the form, far from the Save button on a phone.
+5. Number input like "1e" was saved as empty.
+6. Deleting a drive that was already gone left its row on the page.
 
-<!-- REVIEW: no Code0 record of this review exists on disk. Confirm it was Code0, then say in one line what it flagged first. -->
+It also pointed out that the server did not check the 8 LPA rule either.
 
-**What I verified:** I checked each fix in the browser: the confirm appears when I mark a drive as applied with a CTC of 8 or more, "1e" shows a field error, a deleted drive's row disappears, and a bad drive link shows the error with "Back to drives".
+**What I verified:** I went through the findings and checked what was missing. Five of them went into the next step. Number 4 stayed as it was: the message can still be read.
 
-**Outcome:** All five fixed. At that time the 8 LPA confirm was only in the browser. Today the server asks too (see [The 8 LPA question](#the-8-lpa-question)).
+**Outcome:** Those five are fixed. The form asks before a drive at 8 LPA or more goes to "applied", an answer that is not JSON shows "Unexpected response from the server", a dead link offers "Back to drives", "1e" shows an error under the field, and the row of a deleted drive goes away. The missing check on the server was written down as a known limitation.
 
-### Task 2
+### Task 2: The first server tests
 
-**Task:** Add server tests with Jest and Supertest, using a separate test database that can never be the real one.
+**Task:** Add server tests with Jest and Supertest. I gave Code0 a list of 12 tests and one safety rule: the tests may only use a separate test database, so they can never delete my real data.
 
-**How Code0 helped:** It added the safety helper `tests/testDb.js` and the Jest config, wrote `tests/drives.test.js` (12 tests for create, validation, duplicates, update, stage change, delete, the upcoming list, the 8 LPA flag and the 404), ran them, and checked whether they exposed a real app bug. It flagged the "Test suite failed to run" result that appears when the guard refuses to start.
+**How Code0 helped:** It wrote a plan. After I approved it, it built the safety check (`tests/testDb.js`), the Jest settings and the 12 tests (`tests/drives.test.js`), and ran them. One safety rule was its own idea: the tests also stop when both addresses use the same database name and differ only in their options.
 
-**What I verified:** I read that failure and confirmed it was expected: the guard stops the run when `MONGO_URI_TEST` is missing or points at the same database as `MONGO_URI`. After the test database was set up the suite passed.
+**What I verified:** One run was shown as failed. I checked it and confirmed that this was expected: it was started without a separate test database on purpose, and the safety check stopped it before anything was touched. I also went through what the tests did not cover yet: the client, a successful `PUT` and the `?stage=` filter.
 
-**Outcome:** The tests found no bug in the app code. The guard is kept, and the later test files (problems, prep, separation) use it too. Today: 6 suites, 49 tests, all passing.
+**Outcome:** All 12 tests passed and found no bug in the app. Every test file that needs a database still goes through this safety check.
 
-<!-- REVIEW: "found no bug in the app code" comes from my notes of that step. Check it still matches what you remember. -->
+### Task 3: Light and dark theme
 
-### Task 3
+**Task:** Restyle the client in beige and brown, with a light and a dark mode, a sun/moon button in the header, and a ripple when switching. I gave Code0 the exact colours and one rule: text needs a contrast of at least 4.5:1 (WCAG AA).
 
-**Task:** Restyle the client with a beige and brown theme, light and dark modes, a sun/moon toggle in the header, and a ripple when switching.
+**How Code0 helped:** Again it wrote a plan first. Then it moved all colours into variables in `index.css`, added a small script that sets the theme before the page is painted (so nothing flashes), the `useTheme` hook and the `ThemeToggle` button, and restyled the dashboard cards. The ripple uses the browser's View Transitions API. Without that API, or when the user prefers reduced motion, the theme switches at once. One change was its own idea: the test and interview badges became purple, because amber looked too much like the 8 LPA warning.
 
-**How Code0 helped:** It added the theme variables in `index.css`, an inline script in `index.html` that sets the theme before the page paints (so there is no flash), the `useTheme` hook, and the `ThemeToggle` component. The ripple uses the browser's View Transitions API and falls back to an instant switch when the browser lacks it or the user prefers reduced motion. It also restyled the dashboard cards.
+**What I verified:** I approved the plan before any file was changed, and kept the purple badges. Code0 also listed what it had not checked, because it had not opened a browser: the button, the saved choice, the flash and the ripple.
 
-**What I verified:** I clicked the toggle in the browser in both directions: the page changes theme, the choice is saved and survives a reload, and the button's label changes between "Switch to dark mode" and "Switch to light mode". I also took the dark-theme screenshot with the real toggle.
+**Outcome:** Its contrast check passed for 16 pairs of colours in both modes. What it had left open works in Chrome: the button switches both ways with the ripple, the choice is still there after a refresh, a first visit follows the system setting, and nothing flashes. The ripple also runs in Firefox.
 
-**Outcome:** Working in Chrome. The ripple does not run in Firefox (it switches instantly), which is listed under known limitations.
+### Task 4: Review of the practice log and the calendar
 
-<!-- REVIEW: add anything you checked yourself, such as contrast or reduced motion. I have not recorded those checks. -->
+**Task:** A second review without changes, this time of the practice log, the calendar and the split between the two sections. I asked for bugs, edge cases, places where server and client disagree, missing states and accessibility.
 
-### Task 4
+**How Code0 helped:** It found no crash, and it confirmed that the end date for Google Calendar, the ties in "weakest topics" and the problem links are right. It gave eight findings and said what to do with them. The main ones:
 
-**Task:** A review of the practice log and the calendar page, after both were built.
+- **To fix:** no test sent a date the way the form does (`YYYY-MM-DD`), a screen reader could not tell one "Edit" or "Delete" button from the next, the keyboard focus stayed on the old button after Edit, and the calendar changed the list of the chosen day silently.
+- **To describe correctly:** `separation.test.js` only checks the imports on the server. It does not prove that the two sections are fully separate.
+- **Known limitations:** "today" depends on the time zone, the lists of topics and levels are copied into the client, ties follow the order of that list, and the statistics load all problems.
 
-**How Code0 helped:** The review pointed at accessibility gaps and missing edge-case tests.
+**What I verified:** I went through the findings, checked what was missing, and decided what happens with each group.
 
-<!-- REVIEW: nothing on disk shows Code0 did this review (the practice and calendar commits have no Code-Zero line). The findings above are guessed from the fixes in Task 5. Write what it really said, or remove this task. -->
+**Outcome:** The first group became Task 5. The other two went into this README.
 
-**What I verified:** 
+### Task 5: The fixes from that review
 
-**Outcome:** The findings were fixed in Task 5.
+**Task:** Make those fixes, and add one test that the review had called optional: deleting a drive must leave every problem untouched.
 
-### Task 5
+**How Code0 helped:** It changed the code. Every Edit and Delete button now says which drive or problem it belongs to, Edit puts the cursor in the title field, and the list of the chosen day is announced to screen readers. It added two tests with plain dates (today is accepted, tomorrow is not) and `separationData.test.js` for the deleted drive. Then it ran the server tests (49 at that time), the linter and the build.
 
-**Task:** Fix what the practice and calendar review found.
+**What I verified:** I committed the changes myself, after the tests, the linter and the build had passed.
 
-**How Code0 helped:** The changes: Edit and Delete buttons now say which item they belong to (screen readers), the problem form moves focus to the title when you start editing, the calendar's selected-day list is announced when it changes, two tests for plain dates (today accepted, tomorrow rejected), and `separationData.test.js`, which checks with real data that deleting a drive leaves every problem alone.
-
-<!-- REVIEW: the commit for these changes has no Code-Zero line. Say whether Code0 wrote them or you did. -->
-
-**What I verified:** I ran the server tests (6 suites, 49 tests, all passing), the client lint (clean) and the client build (succeeds).
-
-**Outcome:** Fixed and committed.
+**Outcome:** All fixes are in the app, and after Edit the cursor is in the title field. The announcement has not been tried with a real screen reader yet.
 
 ## Validation and error handling
 
@@ -729,7 +730,7 @@ Every error has the same shape, so the client handles them in one place:
 - **No notifications.** Students are not told when a drive changes beyond the "Updated by placement office" mark, and the office is not told when someone applies or withdraws.
 - **Topics, levels, stages and branches are copied** into the client from the server. A client test fails when the two copies differ, but they still have to be changed in both places.
 - **Weakest-topic ties follow the topic list order.** When two topics have the same score, the one earlier in the list is shown first.
-- **The theme ripple does not show in Firefox.** The theme still switches, just without the animation.
+- **The theme ripple needs a recent browser.** Firefox has it since version 144. Older browsers switch the theme at once, without the animation.
 - **Client tests do not click.** They check rules, requests and the HTML of components. Whole flows (publishing with progress, changing the password, the page at 320 px) were checked in a real browser, but that check is not part of `npm test`.
 - **The import matches on the title only.** Two different problems with the same title count as one: the second is skipped. Titles are compared after trimming and ignoring capital letters, not by link.
 - **One import is one request of at most 500 rows.** A bigger file has to be split. The sheet's topic and difficulty names are mapped in the browser (`problemImport.js`); a name that is not in the list is reported as an error for that row.
